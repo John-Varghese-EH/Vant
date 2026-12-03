@@ -1,270 +1,205 @@
 <div align="center">
 
-  <img src="public/Vant_banner.gif" alt="Vant Banner" width="100%" style="border-radius: 16px; margin-bottom: 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);" />
- 
- ### P2P Distributed GPU & AI Compute Mesh
-  **Transform any GPU workstation or gaming PC into a private, encrypted AI supercomputer accessible from any client laptop.**
+  <a href="https://github.com/John-Varghese-EH/GhostCompute">
+    <img src="public/logo.png" alt="Vant Logo" width="88" height="88" style="border-radius: 20px; margin-bottom: 8px;" />
+  </a>
 
-  <br />
+  <h1>Vant</h1>
 
-  [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-8b5cf6.svg)](LICENSE)
-  [![Built with Tauri v2](https://img.shields.io/badge/Desktop-Tauri_v2-24c8db.svg)](https://tauri.app/)
-  [![Frontend React 19](https://img.shields.io/badge/Frontend-React_19_+_Tailwind_v4-61dafb.svg)](https://react.dev/)
-  [![Backend Rust Async](https://img.shields.io/badge/Backend-Rust_Tokio-dea584.svg)](https://www.rust-lang.org/)
-  [![Security Noise Protocol](https://img.shields.io/badge/Tunnel-Noise_XX_+_ChaCha20-10b981.svg)](https://noiseprotocol.org/)
-  [![Cloudflare Zero-Trust](https://img.shields.io/badge/Relay-Cloudflare_Quick_Tunnel-f38020.svg)](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+  <p><strong>P2P GPU compute mesh for local LLMs and terminal coding agents.</strong></p>
 
-  <br />
-
-  <p align="center">
-    <b>Stop paying exorbitant monthly cloud GPU bills.</b><br />
-    Unleash the full compute power of your home workstation, your dedicated gaming laptop, or a peer's GPU rig (with mutual cryptographic consent) while coding from a coffee shop with a silent, lightweight MacBook or ultrabook.
+  <p>
+    Turn your home GPU workstation or gaming PC into a private inference server for your laptop.<br />
+    Zero cloud bills. Zero port forwarding. Full drop-in compatibility with Claude Code, Cursor, and Ollama.
   </p>
+
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-8b5cf6.svg" alt="License: GPL v3" /></a>
+    <a href="https://tauri.app/"><img src="https://img.shields.io/badge/Desktop-Tauri_v2-24c8db.svg" alt="Built with Tauri v2" /></a>
+    <a href="https://react.dev/"><img src="https://img.shields.io/badge/Frontend-React_19_+_Tailwind_v4-61dafb.svg" alt="Frontend React 19" /></a>
+    <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Backend-Rust_Tokio-dea584.svg" alt="Backend Rust Async" /></a>
+    <a href="https://noiseprotocol.org/"><img src="https://img.shields.io/badge/Tunnel-Noise_XX_+_ChaCha20-10b981.svg" alt="Security Noise Protocol" /></a>
+    <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/"><img src="https://img.shields.io/badge/Relay-Cloudflare_Quick_Tunnel-f38020.svg" alt="Cloudflare Tunnel" /></a>
+  </p>
+
+  <br />
+
+  <img src="public/Vant_banner.gif" alt="Vant Banner and Animation" width="100%" style="border-radius: 14px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7); margin-bottom: 20px;" />
 
 </div>
 
 ---
 
-## The Vision Behind Vant
+## Why Vant?
 
-High-performance AI inference and heavy generative models require substantial dedicated memory bandwidth and tensor acceleration. But carrying a 6-pound gaming laptop with roaring fans and a 90-minute battery life is impractical, and renting cloud GPUs costs hundreds of dollars every month while exposing private codebases and confidential conversations to third-party providers.
+Running 70B models and heavy diffusion pipelines locally takes dedicated VRAM. Carrying an 8-pound gaming laptop with a 90-minute battery and jet-engine fans defeats the point of portability, while hosted cloud APIs bill you by the token and inspect your proprietary source code.
 
-**Vant delivers total computational sovereignty:**
-1. **Zero Cloud Costs:** Run 70B LLMs, ComfyUI diffusion matrices, and autonomous coding agents entirely on bare-metal hardware you already own.
-2. **Infinite Portability:** Code, debug, and design on an ultra-thin laptop with all-day battery life anywhere in the world.
-3. **P2P Resource Sharing with Consent:** Turn any idle workstation or a trusted friend's laptop into a shared private node with Short Authentication String (SAS) confirmation and revocable bearer tokens.
-4. **Seamless Developer Drop-in:** Silently routes IDE extensions (Claude Code, Cursor, Continue.dev, Antigravity) through a background loopback daemon (`127.0.0.1:11434`) without changing a single configuration key.
-5. **Zero-Trust Hardened Cryptography:** Built on Noise-XX mutual handshake encryption (Curve25519, ChaCha20-Poly1305, BLAKE2s) and zero-config Cloudflare Tunnels without port-forwarding or public IP exposure.
+Vant solves this by splitting the workload across two machines you already own:
+
+1. **Your GPU rig stays at home:** Plugged into wall power and ethernet, running your RTX or Radeon card with maximum memory bandwidth.
+2. **Your lightweight laptop goes with you:** Silent, all-day battery life, running anywhere in the world.
+3. **Transparent local loopback:** Vant runs a local proxy on `127.0.0.1:11434` on your laptop. Coding agents (Claude Code, Cursor, Aider, OpenCode) connect as if the GPU were local. All prompts and completions travel over an end-to-end encrypted Noise-XX tunnel.
+
+<br />
+
+<div align="center">
+  <img src="docs/screenshots/vant-ui.png" alt="Vant Desktop User Interface" width="100%" style="border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.1);" />
+  <p><em>Vant Desktop Interface: unified terminal, host telemetry, one-click agent launcher, and model alias manager.</em></p>
+</div>
 
 ---
 
 ## Two Roles, One Single Binary
 
-Vant compiles into a self-contained, high-performance binary that seamlessly transitions between two operational roles:
+Vant ships as a single portable binary in Rust and Tauri that runs in either mode:
 
-| Feature | 🖥️ Server Role (Host Node) | 💻 Client Role (Consumer Node) |
+| Capability | Server Role (Host Rig) | Client Role (Laptop) |
 |:---|:---|:---|
-| **Target Hardware** | NVIDIA GeForce RTX rig, AMD Radeon workstation, or NPU laptop | MacBook, ThinkPad, Surface, Chromebook, or travel laptop |
-| **Primary Function** | Drives bare-metal GPU/NPU acceleration, manages 16 AI containers, and orchestrates encrypted tunnels | Silently forwards inference requests on `127.0.0.1:11434` to your remote GPU rig with sub-millisecond local proxy overhead |
-| **Supported Engines** | Ollama, LM Studio, ComfyUI, Open WebUI, n8n, Tabby, Dify | Claude Code, Cursor, Antigravity IDE, Continue.dev, Web Browsers |
-| **Networking** | Zero-config Cloudflare Quick Tunnel or automatic LAN mDNS (`_vant._tcp.local.`) | One-click pairing with Short Authentication String (SAS) cryptographic verification |
+| **Target Hardware** | NVIDIA RTX desktop, AMD ROCm workstation, or home server | MacBook, ThinkPad, Surface, or any travel laptop |
+| **Silicon Used** | CUDA, ROCm, DirectML, and host DDR5 RAM for layer offloading | Minimal CPU usage; runs only the encrypted tunnel client |
+| **Inference Engines** | Ollama, LM Studio, Jan, ComfyUI, Docker compose services | No Ollama installation required on client |
+| **Loopback Proxy** | Listens on port `8384` for tunnel connections | Serves `127.0.0.1:11434` and `/v1` locally |
+| **Networking** | Auto LAN discovery (mDNS) or zero-config Cloudflare Quick Tunnel | One-click pairing with Short Authentication String (SAS) |
 
 ---
 
-## Heterogeneous Hardware Acceleration: RTX + Radeon + NPU
+## Quickstart
 
-Modern gaming laptops and workstations often pack diverse computational silicon:
-- **Discrete GPU:** e.g. NVIDIA GeForce RTX 4050 / 3060 / 4080 (Dedicated high-speed VRAM).
-- **Integrated GPU:** e.g. AMD Radeon 780M / 680M (Shared high-bandwidth unified RAM).
-- **Neural Processing Unit (NPU):** e.g. AMD Ryzen AI / Intel NPU (Ultra-efficient INT8/INT4 matrix acceleration).
-- **Host CPU & RAM:** Fast DDR5 system memory for layer offloading.
+### 1. Installation
 
-```mermaid
-flowchart TD
-    subgraph Client["Consumer Laptop (Anywhere in the World)"]
-        IDE["Coding IDE / CLI Agent\n(Claude Code / Cursor / Continue)"]
-        LocalProxy["Vant Local Loopback Proxy\n(127.0.0.1:11434 & /v1)"]
-        IDE -->|OpenAI / Ollama Wire Protocol| LocalProxy
-    end
-
-    subgraph WAN["End-to-End Encrypted Tunnel"]
-        NoiseTunnel["Noise-XX E2EE WebSocket Tunnel\n(ChaCha20-Poly1305 + Curve25519)"]
-    end
-
-    subgraph Host["Host Rig (Gaming PC / Workstation)"]
-        Daemon["Vant Daemon Core (Rust Async)"]
-        Router["Dynamic Tensor & Context Scheduler"]
-        
-        subgraph Silicon["Heterogeneous Hardware Acceleration"]
-            RTX["NVIDIA GeForce RTX dGPU\n(Primary Attention & Weight Tensors via CUDA)"]
-            Radeon["AMD Radeon iGPU\n(Embedding & Vision Offload via DirectML / ROCm)"]
-            NPU["Dedicated Ryzen AI NPU\n(INT4/INT8 Quantized Matrix Acceleration)"]
-            SysRAM["Host DDR5 RAM\n(Spillover Layer Weights & KV Cache Buffers)"]
-        end
-
-        Daemon --> Router
-        Router --> RTX
-        Router --> Radeon
-        Router --> NPU
-        Router --> SysRAM
-    end
-
-    LocalProxy <==>|Encrypted Mesh| NoiseTunnel
-    NoiseTunnel <==> Daemon
-```
-
-### Optimizing Heterogeneous Silicon in Vant
-1. **CUDA VRAM Pinning:** Vant requests persistent model memory locks (`"keep_alive": "30m"`) to eliminate cold-start DMA latency across queries.
-2. **Context Layer Offloading:** When dedicated VRAM fills up, GGUF models automatically split layer weights across dedicated VRAM and host RAM without crashing the process.
-3. **NPU & DirectML Offloading:** Lightweight embedding models (e.g. `nomic-embed-text`, `bge-small`) and whisper transcription can run concurrently on integrated NPUs and Radeon iGPUs, freeing 100% of discrete RTX VRAM for 14B+ parameter reasoning engines.
-
----
-
-## Architecture: Hybrid Runtime Model
-
-Vant uses a dual-layer runtime model designed to extract maximum bare-metal throughput while maintaining container isolation:
-
-```mermaid
-flowchart LR
-    subgraph HostPC["Vant Host Rig Architecture"]
-        direction TB
-        HostDaemon["Vant Host Core Daemon\n(Reverse Proxy, Admission Gate, Token Guard)"]
-        
-        subgraph NativeTier["Bare-Metal Native Tier (Zero Virtualization Overhead)"]
-            Ollama["Ollama Engine\n(Port 11434 · Direct CUDA / Metal)"]
-            LMStudio["LM Studio Server\n(Port 1234 · Direct GPU)"]
-            Jan["Jan.ai Engine\n(Port 1337)"]
-        end
-
-        subgraph ContainerTier["Containerized Workspace Tier (Automated Compose)"]
-            OpenWebUI["Open WebUI (Port 3000)"]
-            Comfy["ComfyUI Diffusion (Port 8188)"]
-            N8N["n8n Automation (Port 5678)"]
-            Dify["Dify Agent Platform (Port 3100)"]
-            Qdrant["Qdrant Vector DB (Port 6333)"]
-            Tabby["Tabby Code Server (Port 8082)"]
-        end
-
-        HostDaemon --> NativeTier
-        HostDaemon --> ContainerTier
-    end
-```
-
-### 1. Bare-Metal Native Tier
-Heavy inference engines (Ollama, LM Studio) run directly on the host operating system. This ensures direct access to CUDA/ROCm drivers, maximum memory bus bandwidth, and zero container virtualization overhead.
-
-### 2. Containerized Application Tier
-Full-stack web suites (Open WebUI, ComfyUI, AnythingLLM, n8n, Dify, Qdrant) are managed through declarative Docker Compose blueprints with isolated storage directories and health checks.
-
----
-
-## 16 Supported AI Engines & Services
-
-Vant includes ready-to-run deployment profiles for 16 leading open-source AI tools:
-
-| Category | Supported Services | Deployment Mode | Primary Capability | Default Port |
-|:---|:---|:---|:---|:---|
-| **Local LLM Engines** | Ollama, LM Studio, Jan.ai | Native Binary | GGUF model execution, bare-metal GPU passthrough, OpenAI `/v1` compatibility | `11434`, `1234`, `1337` |
-| **AI Chat & Knowledge** | Open WebUI, AnythingLLM | Docker Container | Multi-user chat workspaces, retrieval-augmented generation (RAG), document ingestion | `3000`, `3001` |
-| **Media Generation** | ComfyUI, Whisper ASR | Docker / Native | Node-based Stable Diffusion workflows, GPU speech-to-text transcription | `8188`, `9000` |
-| **Workflow Automation** | n8n, Dify, Activepieces | Docker Compose | Low-code workflow automation, agent orchestration, 400+ API integrations | `5678`, `3100`, `8080` |
-| **Visual Agent Builders** | Flowise, Langflow, Open Interpreter | Docker Compose | Drag-and-drop LLM pipelines, autonomous computer execution | `3002`, `7860`, `8000` |
-| **Coding & Vector Stores** | Tabby, Twinny Backend, Qdrant | Docker / Native | Self-hosted code completion for IDEs, high-performance vector search engine | `8082`, `11434`, `6333` |
-
----
-
-## Defense-in-Depth Security Protocol
-
-- **End-to-End Encryption (Noise-XX):** All sessions establish authenticated, end-to-end encrypted tunnels using Curve25519 key exchange, ChaCha20-Poly1305 AEAD, and BLAKE2s hashing. Intermediate relays terminate only the outer transport TLS and cannot view inner payloads.
-- **Short Authentication String (SAS):** During initial pairing, both devices generate an identical cryptographic verification string derived from ephemeral keys, providing guaranteed protection against Man-in-the-Middle (MITM) tampering.
-- **Role-Based Access Control (RBAC):**
-  - **Admin:** Complete system configuration, service lifecycle, and peer admission.
-  - **Developer:** Unlimited access to AI inference endpoints and local loopback proxies.
-  - **Viewer:** Read-only access with rate-limited quotas.
-- **Cryptographic Bearer Tokens:** Hosts issue revocable `vant_live_*` bearer tokens with configurable requests-per-minute (RPM) limits.
-- **Hardware Telemetry Guard:** Real-time hardware monitors track GPU temperature, VRAM allocation, and memory pressure to prevent host overheating.
-
----
-
-## Getting Started
-
-### Prerequisites
-- **Host Rig:** Windows 10/11 (64-bit) or Linux (x86_64) with dedicated GPU (NVIDIA CUDA recommended).
-- **Client Laptop:** macOS, Linux, or Windows (any lightweight hardware).
-- **Toolchain:** Node.js 18+ and Rust (stable) installed.
-
-### Build and Launch
+Download the pre-built installer from [Releases](https://github.com/John-Varghese-EH/GhostCompute/releases) or build from source:
 
 ```bash
-# Clone repository
+# Clone the repository
 git clone https://github.com/John-Varghese-EH/GhostCompute.git
 cd GhostCompute
 
-# Install frontend dependencies
+# Install dependencies and build
 npm install
-
-# Run in development mode
-npm run tauri dev
-
-# Compile production release binary
 npm run tauri build
 ```
 
----
+### 2. On Your GPU Rig (Server)
 
-## Quick Connection Walkthrough
+Launch Vant and click **Server (Host)**, or run headlessly from your terminal:
 
-### 1. Starting the Host (Server)
-1. Launch Vant and choose **Server Role (Host)**.
-2. In the console, verify the host daemon is running on port `8384`.
-3. Vant automatically broadcasts its identity via local mDNS (`_vant._tcp.local.`) and establishes an encrypted Cloudflare Tunnel for WAN access.
-4. Copy the quick pairing link or display the 6-digit PIN.
-
-### 2. Connecting from the Client (Laptop)
-1. Launch Vant on your laptop and choose **Client Role (Consumer)**.
-2. Nearby hosts appear automatically in the **Nearby Discovery** tab. Click **Connect**.
-   *(If across different networks or remote Wi-Fi, paste the Host Cloudflare Tunnel URL into the Direct IP tab).*
-3. Verify the Short Authentication String matches between both screens and click **Confirm Match**.
-4. Your client proxy is now live at `http://127.0.0.1:11434`.
-
----
-
-## Developer IDE Integration
-
-Vant acts as a transparent, zero-latency drop-in proxy for all major AI coding tools.
-
-### Claude Code CLI
 ```bash
-export OLLAMA_HOST=http://127.0.0.1:11434
-claude --provider ollama --model <model-name>
+vant serve
 ```
 
-### Cursor & Antigravity IDE
-Configure custom OpenAI or Ollama provider:
-- **Base URL:** `http://127.0.0.1:11434/v1`
-- **API Key:** `sk-vant` (or any string)
-- **Model Name:** Any model loaded on your host (e.g. `qwen2.5-coder:7b`, `llama3.3:70b`, `deepseek-r1:14b`)
+Vant outputs a pairing URL and a 6-digit PIN. Your Cloudflare Quick Tunnel starts automatically with zero router port forwarding.
 
-### Continue.dev (VS Code & JetBrains)
-```json
-{
-  "models": [
-    {
-      "title": "Vant Remote Compute",
-      "provider": "ollama",
-      "model": "qwen2.5-coder:7b",
-      "apiBase": "http://127.0.0.1:11434"
-    }
-  ]
-}
+### 3. On Your Client Laptop
+
+Launch Vant, select **Client**, and paste the pairing link (or click your host in **Nearby Discovery**).
+
+Once paired, your laptop has a local loopback server on `127.0.0.1:11434` connected directly to your GPU rig.
+
+---
+
+## CLI & Agent Launcher
+
+Vant works directly from the command line as a drop-in manager:
+
+```bash
+# Start the background proxy daemon
+vant serve
+
+# List models installed on the remote GPU host
+vant ls
+
+# Run a model interactively in terminal
+vant run qwen2.5-coder:32b
+
+# Launch Claude Code configured to use your remote GPU
+vant launch claude --model qwen2.5-coder:32b
+
+# Create model alias for tools that require specific prefixes
+vant cp qwen2.5-coder:32b claude-3-5-sonnet
+
+# Inspect active models in VRAM and active context sizes
+vant ps
 ```
 
 ---
 
-## Default Network Ports
+## Supported Integrations
 
-| Port | Service Name | Protocol | Exposure Scope |
-|:---|:---|:---|:---|
-| `8384` | Vant Core Host Daemon | TCP / WebSocket | LAN / Cloudflare Tunnel |
-| `11434` | Ollama Engine (Host) & Local Proxy (Client) | HTTP / REST | Host Internal & Client Localhost |
-| `1234` | LM Studio Inference Server | HTTP / REST | Host Localhost |
-| `3000` | Open WebUI Dashboard | HTTP | Host / Tunnel |
-| `5678` | n8n Automation Engine | HTTP | Host / Tunnel |
-| `6333` | Qdrant Vector Database | HTTP / REST | Host / Docker Internal |
-| `8188` | ComfyUI Workspace | HTTP / WebSocket | Host / Tunnel |
+Vant includes pre-built configs and launchers for all major developer tools:
 
----
+### Terminal Coding Agents
+- **Claude Code (`claude`):** Auto-injects `ANTHROPIC_BASE_URL=http://127.0.0.1:11434` and marks onboarding complete in `~/.claude.json`.
+- **OpenAI Codex CLI (`codex`):** Backs up and writes provider settings to `~/.codex/config.toml`.
+- **OpenCode & Droid CLI:** Automatic base URL binding and model alias mapping.
+- **Aider, DeepSeek CLI, Hermes, and OpenClaw:** Instant command presets with copyable shell flags for Bash, PowerShell, and CMD.
 
-## Author Credits
-
-**John Varghese (J0X)**  
-*Principal Systems Architect & Lead Engineer*
-
-- **GitHub:** [https://github.com/John-Varghese-EH](https://github.com/John-Varghese-EH)
-- **LinkedIn:** [https://linkedin.com/in/John--Varghese](https://linkedin.com/in/John--Varghese)
+### IDEs and Editors
+- **Cursor & Windsurf:** Point OpenAI Base URL to `http://127.0.0.1:11434/v1` with key `sk-vant`.
+- **VS Code (Continue.dev / Twinny):** Native Ollama provider pointing to `http://127.0.0.1:11434`.
+- **Desktop Apps:** 1-click config injection for Claude Desktop and ChatGPT Desktop.
 
 ---
 
-<div align="center">
-  <sub>© 2026 John Varghese (J0X) • Vant • Licensed under GPLv3</sub>
-</div>
+## Security Architecture
+
+```mermaid
+flowchart LR
+    subgraph ClientLaptop["Client Laptop (Coffee Shop / Travel)"]
+        IDE["Coding Agent\n(Claude Code / Cursor)"]
+        Proxy["Vant Local Proxy\n(127.0.0.1:11434)"]
+        IDE --> Proxy
+    end
+
+    subgraph Tunnel["Encrypted Wire"]
+        Noise["Noise-XX E2EE Tunnel\n(Curve25519 + ChaCha20-Poly1305)"]
+    end
+
+    subgraph HostPC["Host Workstation (Home)"]
+        Daemon["Vant Daemon Core"]
+        GPU["NVIDIA CUDA / AMD ROCm\n(Ollama / LM Studio)"]
+        Daemon --> GPU
+    end
+
+    Proxy <==> Noise
+    Noise <==> Daemon
+```
+
+- **Noise-XX Handshake:** Mutual cryptographic verification using Curve25519, ChaCha20-Poly1305, and BLAKE2s. Relays only forward raw encrypted ciphertext and cannot inspect request headers or model outputs.
+- **Short Authentication String (SAS):** Generates matching confirmation words on both screens during pairing to prevent active man-in-the-middle attacks.
+- **No Inbound Open Ports:** Cloudflare Quick Tunnel initiates outbound TLS connections from your host. No public IP address or port forwarding is required.
+
+---
+
+## Repository Social Preview
+
+For GitHub repository maintainers, the official 1280x640 OpenGraph card is located at:
+- File path: `.github/social-preview.png` (also mirrored at `public/vant-social-preview.png`)
+
+To set it on GitHub:
+1. Navigate to **Settings** > **General**.
+2. Scroll to **Social preview** and click **Edit** > **Upload an image**.
+3. Select `.github/social-preview.png`.
+
+---
+
+## Technical Specifications
+
+| Component | Technology |
+|:---|:---|
+| **Desktop Framework** | Tauri v2 (Rust 2021 edition) |
+| **Frontend UI** | React 19, TypeScript, Tailwind CSS v4, Lucide Icons |
+| **Tunnel Protocol** | WebSocket over TLS + Noise-XX authenticated handshake |
+| **Relay Backend** | Cloudflare Quick Tunnels (`cloudflared`) |
+| **Local Proxy Protocol** | Ollama Native (`/api/*`), OpenAI (`/v1/*`), Anthropic (`/v1/messages`) |
+| **Supported OS** | Linux (Ubuntu, Fedora, Arch), Windows 10/11 (64-bit), macOS (Apple Silicon / Intel) |
+
+---
+
+## Author & License
+
+Built by **John Varghese (J0X)**.
+
+- **GitHub:** [@John-Varghese-EH](https://github.com/John-Varghese-EH)
+- **LinkedIn:** [John Varghese](https://linkedin.com/in/John--Varghese)
+
+Released under the **GPL-3.0 License**. See [LICENSE](LICENSE) for details.

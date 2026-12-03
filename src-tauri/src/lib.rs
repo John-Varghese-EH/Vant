@@ -19,6 +19,7 @@ pub mod orchestrator;
 pub mod model_alias;
 pub mod integrations;
 pub mod cli;
+pub mod og_qr;
 
 use std::path::PathBuf;
 use std::sync::Arc;

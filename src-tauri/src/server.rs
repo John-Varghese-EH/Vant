@@ -748,6 +748,69 @@ async fn handle_browser_http_request(mut socket: tokio::net::TcpStream, addr: st
         None
     };
 
+    let host_header = request_str
+        .lines()
+        .find_map(|line| {
+            let mut split = line.splitn(2, ':');
+            let name = split.next()?.trim();
+            if name.eq_ignore_ascii_case("host") {
+                Some(split.next()?.trim().to_string())
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| "localhost:8384".to_string());
+
+    let scheme = if host_header.starts_with("localhost") || host_header.starts_with("127.0.0.1") {
+        "http"
+    } else {
+        "https"
+    };
+
+    let tunnel_target_url = match token.as_deref().filter(|t| !t.is_empty()) {
+        Some(t) => format!("{}://{}/?token={}", scheme, host_header, t),
+        None => format!("{}://{}/", scheme, host_header),
+    };
+
+    let og_image_url = match token.as_deref().filter(|t| !t.is_empty()) {
+        Some(t) => format!("{}://{}/og-preview.png?token={}", scheme, host_header, t),
+        None => format!("{}://{}/og-preview.png", scheme, host_header),
+    };
+
+    if clean_path == "/og-preview.png" || clean_path == "/og-image.png" {
+        let target_for_qr = tunnel_target_url.clone();
+        let png_res = tokio::task::spawn_blocking(move || {
+            crate::og_qr::render_tunnel_og_png(&target_for_qr)
+        })
+        .await;
+
+        match png_res {
+            Ok(Ok(png_bytes)) => {
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nCache-Control: public, max-age=300\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                    png_bytes.len()
+                );
+                let _ = socket.write_all(header.as_bytes()).await;
+                let _ = socket.write_all(&png_bytes).await;
+                let _ = socket.flush().await;
+                let _ = socket.shutdown().await;
+                return;
+            }
+            _ => {
+                const FALLBACK_PNG: &[u8] = include_bytes!("../../public/vant-social-preview.png");
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nCache-Control: public, max-age=300\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                    FALLBACK_PNG.len()
+                );
+                let _ = socket.write_all(header.as_bytes()).await;
+                let _ = socket.write_all(FALLBACK_PNG).await;
+                let _ = socket.flush().await;
+                let _ = socket.shutdown().await;
+                return;
+            }
+        }
+    }
+
     let token_json = serde_json::to_string(&token.as_deref().unwrap_or("")).unwrap_or_else(|_| "\"\"".to_string());
 
     const HTML_TEMPLATE: &str = r##"<!DOCTYPE html>
@@ -756,6 +819,19 @@ async fn handle_browser_http_request(mut socket: tokio::net::TcpStream, addr: st
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>Vant &middot; Zero-Trust Distributed AI Gateway</title>
+  <meta name="description" content="Encrypted remote GPU compute node. Scan the QR code with another device or open the link to pair.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="__OG_PAGE_URL__">
+  <meta property="og:title" content="Vant &middot; Zero-Trust Distributed AI Gateway">
+  <meta property="og:description" content="Encrypted remote GPU compute node. Scan the QR code with another device or open the link to pair.">
+  <meta property="og:image" content="__OG_IMAGE_URL__">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Vant &middot; Zero-Trust Distributed AI Gateway">
+  <meta name="twitter:description" content="Encrypted remote GPU compute node. Scan the QR code with another device or open the link to pair.">
+  <meta name="twitter:image" content="__OG_IMAGE_URL__">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
@@ -2065,7 +2141,16 @@ async fn handle_browser_http_request(mut socket: tokio::net::TcpStream, addr: st
 </body>
 </html>"##;
 
-    let html = HTML_TEMPLATE.replace("__TOKEN_JSON__", &token_json);
+    let escape_attr = |s: &str| -> String {
+        s.replace('&', "&amp;")
+            .replace('"', "&quot;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let html = HTML_TEMPLATE
+        .replace("__TOKEN_JSON__", &token_json)
+        .replace("__OG_PAGE_URL__", &escape_attr(&tunnel_target_url))
+        .replace("__OG_IMAGE_URL__", &escape_attr(&og_image_url));
 
     let resp = format!(
         "HTTP/1.1 200 OK\r\n\
