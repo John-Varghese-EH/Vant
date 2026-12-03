@@ -334,7 +334,7 @@ export const AppStoreCatalog: React.FC = () => {
                           <span>{recipe.deployment.replace('_', ' ')}</span>
                           {recipe.deployment === 'native_binary' && (
                             <span
-                              className="text-[9px] px-1.5 py-0.5 rounded-[var(--gc-squircle-sm)] bg-violet-500/20 text-accent border border-violet-500/30 uppercase font-semibold whitespace-nowrap shrink-0"
+                              className="text-[9px] px-1.5 py-0.5 rounded-[var(--gc-squircle-sm)] bg-[var(--gc-accent-muted)] text-accent border border-[var(--gc-border-focus)] uppercase font-semibold whitespace-nowrap shrink-0"
                               style={{ borderRadius: 'var(--gc-squircle-sm)' }}
                             >
                               Bare Metal

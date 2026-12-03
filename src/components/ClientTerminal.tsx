@@ -305,13 +305,7 @@ export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) =
       
       {/* Top bar (Responsive & Scalable) */}
       <header 
-        className="flex items-center justify-between px-4 py-2.5 z-20 shrink-0 border-b transition-colors"
-        style={{ 
-          background: 'var(--gc-surface)', 
-          backdropFilter: 'var(--gc-glass)', 
-          WebkitBackdropFilter: 'var(--gc-glass)', 
-          borderColor: 'var(--gc-border)' 
-        }}
+        className="glass-chrome flex items-center justify-between px-4 py-2.5 z-20 shrink-0 border-b transition-colors"
       >
         {/* Left Section: Brand & Peer Status */}
         <div className="flex items-center gap-3">

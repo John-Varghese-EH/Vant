@@ -806,7 +806,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                   <code className="text-mono font-bold text-accent">vant cp &lt;source_model&gt; &lt;alias&gt;</code>
                   <Badge variant="info">Alias</Badge>
                 </div>
-                <p className="text-xs text-muted mt-1">Create aliases (e.g. `vant cp qwen2.5-coder:32b claude-3-5-sonnet`) so prefix-strict tools work seamlessly.</p>
+                <p className="text-xs text-muted mt-1">Create aliases (e.g. `vant cp qwen2.5-coder:32b claude-3-5-sonnet`) so prefix-strict tools run without validation errors.</p>
               </div>
 
               <div className="p-3 rounded-lg border border-[var(--gc-border)] bg-[var(--gc-surface)]">

@@ -34,7 +34,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: '#040407',
+        backgroundColor: 'var(--gc-bg)',
         zIndex: 99999,
         opacity: isExiting ? 0 : 1,
         transition: 'opacity 0.45s cubic-bezier(0.32, 0.72, 0, 1)',
@@ -45,7 +45,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       <div
         className="absolute w-[420px] h-[420px] rounded-full pointer-events-none"
         style={{
-          background: 'radial-gradient(circle, rgba(139, 92, 246, 0.16) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, var(--gc-accent-muted) 0%, transparent 70%)',
           opacity: isVisible && !isExiting ? 1 : 0,
           transition: 'opacity 0.6s ease',
         }}
@@ -63,7 +63,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
         }}
       >
         <div className="relative">
-          <div className="absolute -inset-2 rounded-full bg-violet-500/20 blur-2xl opacity-75 pointer-events-none" />
+          <div
+            className="absolute -inset-2 rounded-full blur-2xl opacity-75 pointer-events-none"
+            style={{ background: 'var(--gc-accent-muted)' }}
+          />
           <img
             src="/Vant_logo-icon.png"
             alt="Vant"
@@ -76,7 +79,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
               fontSize: '28px',
               fontWeight: 700,
               letterSpacing: '0.04em',
-              color: '#ffffff',
+              color: 'var(--gc-text)',
               fontFamily: 'var(--font-sans, "Plus Jakarta Sans", sans-serif)',
             }}
           >
@@ -88,7 +91,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
               fontWeight: 600,
               letterSpacing: '0.2em',
               textTransform: 'uppercase',
-              color: '#a1a1aa',
+              color: 'var(--gc-text-muted)',
             }}
           >
             Distributed GPU &amp; AI Compute Mesh

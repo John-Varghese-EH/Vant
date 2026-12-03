@@ -1041,7 +1041,34 @@ pub async fn handle_anthropic_messages(
         .get("model")
         .and_then(|m| m.as_str())
         .unwrap_or("llama3.3");
-    let resolved_model = ModelAliasStore::resolve_alias(model);
+    let mut resolved_model = ModelAliasStore::resolve_alias(model);
+    if resolved_model.starts_with("claude-") {
+        let default_m = {
+            let s = state.settings.lock().await;
+            s.get().default_model.filter(|m| !m.trim().is_empty())
+        };
+        if let Some(dm) = default_m {
+            resolved_model = dm;
+        } else if let Ok(models_bytes) = tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            dispatch_internal_http(state.clone(), "/v1/models", Vec::new()),
+        )
+        .await
+        .unwrap_or(Err("timeout".to_string()))
+        {
+            if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&models_bytes) {
+                if let Some(first_id) = json
+                    .get("data")
+                    .and_then(|d| d.as_array())
+                    .and_then(|arr| arr.first())
+                    .and_then(|m| m.get("id").or_else(|| m.get("name")))
+                    .and_then(|s| s.as_str())
+                {
+                    resolved_model = first_id.to_string();
+                }
+            }
+        }
+    }
 
     let stream = anthropic_req.get("stream").and_then(|s| s.as_bool()).unwrap_or(false);
     let temperature = anthropic_req.get("temperature").and_then(|t| t.as_f64());
@@ -1268,45 +1295,139 @@ pub async fn handle_anthropic_messages(
         );
         let _ = tx.send(Ok(msg_start.into())).await;
 
-        // Step 2: content_block_start
-        let block_start = format!(
-            "event: content_block_start\ndata: {}\n\n",
-            serde_json::json!({
-                "type": "content_block_start",
-                "index": 0,
-                "content_block": { "type": "text", "text": "" }
-            })
-        );
-        let _ = tx.send(Ok(block_start.into())).await;
-
-        // Step 3: Stream content_block_delta from underlying model
         let mut total_output_tokens = 0usize;
+        let mut next_block_index: usize = 0;
+        let mut text_block_index: Option<usize> = None;
+        let mut text_block_closed = false;
+        // Maps OpenAI tool_call index -> Anthropic content_block index
+        let mut tool_block_map: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
         let mut stream_rx = dispatch_internal_stream(state, "/v1/chat/completions", chat_body_bytes).await;
 
         while let Some(chunk_res) = stream_rx.recv().await {
             if let Ok(chunk_str) = chunk_res {
                 for line in chunk_str.lines() {
                     let trimmed = line.trim();
-                    if trimmed.starts_with("data:") {
-                        let data_part = trimmed.trim_start_matches("data:").trim();
-                        if data_part == "[DONE]" {
-                            break;
-                        }
-                        if let Ok(json) = serde_json::from_str::<serde_json::Value>(data_part) {
-                            if let Some(delta) = json.get("choices").and_then(|c| c.get(0)).and_then(|c| c.get("delta")) {
-                                if let Some(txt) = delta.get("content").and_then(|s| s.as_str()) {
-                                    if !txt.is_empty() {
-                                        total_output_tokens += 1;
-                                        let delta_event = format!(
-                                            "event: content_block_delta\ndata: {}\n\n",
+                    if !trimmed.starts_with("data:") {
+                        continue;
+                    }
+                    let data_part = trimmed.trim_start_matches("data:").trim();
+                    if data_part == "[DONE]" {
+                        break;
+                    }
+                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(data_part) {
+                        if let Some(delta) = json.get("choices").and_then(|c| c.get(0)).and_then(|c| c.get("delta")) {
+                            // Text delta
+                            if let Some(txt) = delta.get("content").and_then(|s| s.as_str()) {
+                                if !txt.is_empty() {
+                                    let idx = match text_block_index {
+                                        Some(i) => i,
+                                        None => {
+                                            let i = next_block_index;
+                                            next_block_index += 1;
+                                            text_block_index = Some(i);
+                                            let block_start = format!(
+                                                "event: content_block_start\ndata: {}\n\n",
+                                                serde_json::json!({
+                                                    "type": "content_block_start",
+                                                    "index": i,
+                                                    "content_block": { "type": "text", "text": "" }
+                                                })
+                                            );
+                                            if tx.send(Ok(block_start.into())).await.is_err() {
+                                                return;
+                                            }
+                                            i
+                                        }
+                                    };
+                                    total_output_tokens += 1;
+                                    let delta_event = format!(
+                                        "event: content_block_delta\ndata: {}\n\n",
+                                        serde_json::json!({
+                                            "type": "content_block_delta",
+                                            "index": idx,
+                                            "delta": { "type": "text_delta", "text": txt }
+                                        })
+                                    );
+                                    if tx.send(Ok(delta_event.into())).await.is_err() {
+                                        return;
+                                    }
+                                }
+                            }
+
+                            // Tool calls delta (required for Claude Code Bash/Read/Edit/Grep tools)
+                            if let Some(calls) = delta.get("tool_calls").and_then(|c| c.as_array()) {
+                                if let Some(t_idx) = text_block_index {
+                                    if !text_block_closed {
+                                        text_block_closed = true;
+                                        let stop_ev = format!(
+                                            "event: content_block_stop\ndata: {}\n\n",
+                                            serde_json::json!({ "type": "content_block_stop", "index": t_idx })
+                                        );
+                                        if tx.send(Ok(stop_ev.into())).await.is_err() {
+                                            return;
+                                        }
+                                    }
+                                }
+
+                                for call in calls {
+                                    let oa_idx = call.get("index").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
+                                    let block_idx = if let Some(&existing) = tool_block_map.get(&oa_idx) {
+                                        existing
+                                    } else {
+                                        let new_idx = next_block_index;
+                                        next_block_index += 1;
+                                        tool_block_map.insert(oa_idx, new_idx);
+                                        let id = call
+                                            .get("id")
+                                            .and_then(|s| s.as_str())
+                                            .filter(|s| !s.is_empty())
+                                            .map(|s| s.to_string())
+                                            .unwrap_or_else(|| format!("toolu_{}", uuid::Uuid::new_v4().simple()));
+                                        let name = call
+                                            .get("function")
+                                            .and_then(|f| f.get("name"))
+                                            .and_then(|s| s.as_str())
+                                            .unwrap_or("");
+                                        let start_ev = format!(
+                                            "event: content_block_start\ndata: {}\n\n",
                                             serde_json::json!({
-                                                "type": "content_block_delta",
-                                                "index": 0,
-                                                "delta": { "type": "text_delta", "text": txt }
+                                                "type": "content_block_start",
+                                                "index": new_idx,
+                                                "content_block": {
+                                                    "type": "tool_use",
+                                                    "id": id,
+                                                    "name": name,
+                                                    "input": {}
+                                                }
                                             })
                                         );
-                                        if tx.send(Ok(delta_event.into())).await.is_err() {
+                                        if tx.send(Ok(start_ev.into())).await.is_err() {
                                             return;
+                                        }
+                                        new_idx
+                                    };
+
+                                    if let Some(args_chunk) = call
+                                        .get("function")
+                                        .and_then(|f| f.get("arguments"))
+                                        .and_then(|s| s.as_str())
+                                    {
+                                        if !args_chunk.is_empty() {
+                                            total_output_tokens += 1;
+                                            let json_delta = format!(
+                                                "event: content_block_delta\ndata: {}\n\n",
+                                                serde_json::json!({
+                                                    "type": "content_block_delta",
+                                                    "index": block_idx,
+                                                    "delta": {
+                                                        "type": "input_json_delta",
+                                                        "partial_json": args_chunk
+                                                    }
+                                                })
+                                            );
+                                            if tx.send(Ok(json_delta.into())).await.is_err() {
+                                                return;
+                                            }
                                         }
                                     }
                                 }
@@ -1317,28 +1438,51 @@ pub async fn handle_anthropic_messages(
             }
         }
 
-        // Step 4: content_block_stop
-        let block_stop = format!(
-            "event: content_block_stop\ndata: {}\n\n",
-            serde_json::json!({
-                "type": "content_block_stop",
-                "index": 0
-            })
-        );
-        let _ = tx.send(Ok(block_stop.into())).await;
+        // Ensure at least one block was opened for strict Anthropic clients
+        if text_block_index.is_none() && tool_block_map.is_empty() {
+            let start_ev = format!(
+                "event: content_block_start\ndata: {}\n\n",
+                serde_json::json!({
+                    "type": "content_block_start",
+                    "index": 0,
+                    "content_block": { "type": "text", "text": "" }
+                })
+            );
+            let _ = tx.send(Ok(start_ev.into())).await;
+            text_block_index = Some(0);
+        }
 
-        // Step 5: message_delta
+        if let Some(t_idx) = text_block_index {
+            if !text_block_closed {
+                let stop_ev = format!(
+                    "event: content_block_stop\ndata: {}\n\n",
+                    serde_json::json!({ "type": "content_block_stop", "index": t_idx })
+                );
+                let _ = tx.send(Ok(stop_ev.into())).await;
+            }
+        }
+
+        let mut sorted_tool_indices: Vec<usize> = tool_block_map.values().copied().collect();
+        sorted_tool_indices.sort_unstable();
+        for b_idx in sorted_tool_indices {
+            let stop_ev = format!(
+                "event: content_block_stop\ndata: {}\n\n",
+                serde_json::json!({ "type": "content_block_stop", "index": b_idx })
+            );
+            let _ = tx.send(Ok(stop_ev.into())).await;
+        }
+
+        let stop_reason = if tool_block_map.is_empty() { "end_turn" } else { "tool_use" };
         let msg_delta = format!(
             "event: message_delta\ndata: {}\n\n",
             serde_json::json!({
                 "type": "message_delta",
-                "delta": { "stop_reason": "end_turn", "stop_sequence": null },
+                "delta": { "stop_reason": stop_reason, "stop_sequence": null },
                 "usage": { "output_tokens": total_output_tokens }
             })
         );
         let _ = tx.send(Ok(msg_delta.into())).await;
 
-        // Step 6: message_stop
         let msg_stop = "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n";
         let _ = tx.send(Ok(msg_stop.into())).await;
     });

@@ -565,6 +565,26 @@ async fn stop_quick_tunnel(
 
 // -- Client commands --
 
+async fn ensure_client_api_proxy_running(state: &AppState) {
+    let settings = state.settings.lock().await.get();
+    let mut proxy = state.api_proxy.lock().await;
+    if !proxy.status.running {
+        if let Err(e) = proxy
+            .start(
+                settings.api_proxy_port,
+                settings.api_proxy_key,
+                state.client.clone(),
+                state.settings.clone(),
+            )
+            .await
+        {
+            log::warn!("[Client] Auto-start local API proxy skipped: {}", e);
+        } else {
+            log::info!("[Client] Auto-started local API proxy on 127.0.0.1:{}", settings.api_proxy_port);
+        }
+    }
+}
+
 #[tauri::command]
 async fn connect_to_host(
     app: tauri::AppHandle,
@@ -584,19 +604,30 @@ async fn connect_to_host(
         return Err("No address available for peer".to_string());
     }
 
-    let mut client = state.client.lock().await;
-    let noise_priv = state.identity.noise_private;
     let mut last_err = String::new();
+    let mut connected = false;
+    {
+        let mut client = state.client.lock().await;
+        let noise_priv = state.identity.noise_private;
 
-    for addr in &candidate_addrs {
-        log::info!("[Client] Trying host {}:{}", addr, peer.port);
-        match client.connect(noise_priv, &peer_id, addr, peer.port, Some(app.clone())).await {
-            Ok(_) => return Ok(()),
-            Err(e) => {
-                log::warn!("[Client] Failed connecting to {}:{}: {}", addr, peer.port, e);
-                last_err = format!("{}", e);
+        for addr in &candidate_addrs {
+            log::info!("[Client] Trying host {}:{}", addr, peer.port);
+            match client.connect(noise_priv, &peer_id, addr, peer.port, Some(app.clone())).await {
+                Ok(_) => {
+                    connected = true;
+                    break;
+                }
+                Err(e) => {
+                    log::warn!("[Client] Failed connecting to {}:{}: {}", addr, peer.port, e);
+                    last_err = format!("{}", e);
+                }
             }
         }
+    }
+
+    if connected {
+        ensure_client_api_proxy_running(&state).await;
+        return Ok(());
     }
 
     Err(format!(
@@ -681,8 +712,12 @@ async fn connect_to_url(
         let store = state.peer_store.lock().await;
         let saved_addr = client.last_address().unwrap_or_else(|| url.clone());
         let _ = store.add_peer(&remote_id, &saved_addr, &remote_id);
+        drop(store);
+        drop(client);
         let mut ps = state.pairing_state.lock().await;
         *ps = crate::pairing::PairingState::Completed { peer_id: remote_id };
+        drop(ps);
+        ensure_client_api_proxy_running(&state).await;
         let _ = app.emit("pairing-state-changed", ());
         return Ok(());
     } else if resp.get("action").and_then(|a| a.as_str()) == Some("pair_sas") {
@@ -1272,6 +1307,15 @@ async fn prima_get_logs(state: tauri::State<'_, AppState>) -> Result<Vec<String>
     Ok(mgr.get_logs().await)
 }
 
+#[tauri::command]
+async fn get_tunnel_qr_data_url(url: String) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+    let png = tokio::task::spawn_blocking(move || crate::og_qr::render_qr_card_png(&url))
+        .await
+        .map_err(|e| format!("QR task error: {}", e))??;
+    Ok(format!("data:image/png;base64,{}", BASE64.encode(&png)))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1480,6 +1524,7 @@ pub fn run() {
             prima_start_head,
             prima_stop_head,
             prima_get_logs,
+            get_tunnel_qr_data_url,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run application");

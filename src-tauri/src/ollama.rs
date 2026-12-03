@@ -389,7 +389,3 @@ impl Default for OllamaManager {
         Self::new()
     }
 }
-
-pub fn auto_select_model() -> &'static str {
-    "llama3.2"
-}

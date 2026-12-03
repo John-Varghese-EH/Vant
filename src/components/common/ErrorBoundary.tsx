@@ -104,7 +104,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   <summary className="cursor-pointer text-[11px] font-semibold text-[var(--gc-text-muted)] hover:text-[var(--gc-text)] transition-colors select-none">
                     View technical stack trace
                   </summary>
-                  <pre className="mt-2.5 p-3 rounded-lg bg-black/60 border border-white/5 font-mono text-[10px] text-zinc-400 overflow-x-auto whitespace-pre-wrap leading-relaxed select-text max-h-48">
+                  <pre className="mt-2.5 p-3 rounded-lg bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] font-mono text-[10px] text-[var(--gc-text-muted)] overflow-x-auto whitespace-pre-wrap leading-relaxed select-text max-h-48">
                     {this.state.error.stack}
                   </pre>
                 </details>

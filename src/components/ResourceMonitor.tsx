@@ -132,7 +132,7 @@ export function ResourceMonitor() {
           <div className="p-3.5 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-3">
             <div className="flex flex-wrap justify-between items-center gap-2">
               <div className="flex items-center gap-2">
-                <Icon name="auto_awesome" size={15} className="text-accent animate-pulse" />
+                <Icon name="auto_awesome" size={15} className="text-accent" />
                 <span className="text-xs font-semibold text-[var(--gc-text)] tracking-tight">
                   {stats.gpu_name}
                 </span>

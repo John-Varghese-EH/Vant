@@ -77,8 +77,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
       </div>
 
       {/* Background ambient radial lights */}
-      <div className="fixed top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-violet-600/12 blur-[140px] pointer-events-none rounded-full" />
-      <div className="fixed bottom-12 right-12 w-[320px] h-[260px] bg-indigo-600/6 blur-[110px] pointer-events-none rounded-full" />
+      <div
+        className="fixed top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] blur-[140px] pointer-events-none rounded-full opacity-55"
+        style={{ background: 'var(--gc-accent-muted)' }}
+      />
 
       <div className="w-full max-w-[660px] relative z-10 flex flex-col my-auto py-10 px-5 shrink-0">
         {/* Clean Editorial Header */}
@@ -108,7 +110,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                 <span
                   key={idx}
                   className={`h-[3px] rounded-full transition-all duration-300 flex-1 ${
-                    step >= idx + 1 ? 'bg-violet-500 shadow-[0_0_10px_rgba(139,92,246,0.5)]' : 'bg-[var(--gc-border)]'
+                    step >= idx + 1 ? 'bg-[var(--gc-accent)]' : 'bg-[var(--gc-border)]'
                   }`}
                 />
               ))}
@@ -139,8 +141,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setRole('host'); } }}
                 className={`double-bezel cursor-pointer transition-all duration-300 group ${
                   role === 'host'
-                    ? 'border-violet-500/60 shadow-[0_0_28px_rgba(139,92,246,0.24)]'
-                    : 'hover:border-violet-500/35'
+                    ? 'border-[var(--gc-border-focus)] shadow-lg'
+                    : 'hover:border-[var(--gc-border-focus)]'
                 }`}
               >
                 <div
@@ -160,7 +162,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                       <div
                         className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${
                           role === 'host'
-                            ? 'bg-violet-600 border-violet-500 shadow-[0_0_12px_rgba(139,92,246,0.5)]'
+                            ? 'bg-[var(--gc-accent)] border-[var(--gc-accent)]'
                             : 'border-[var(--gc-border-light)] bg-transparent'
                         }`}
                       >
@@ -194,8 +196,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setRole('client'); } }}
                 className={`double-bezel cursor-pointer transition-all duration-300 group ${
                   role === 'client'
-                    ? 'border-violet-500/60 shadow-[0_0_28px_rgba(139,92,246,0.24)]'
-                    : 'hover:border-violet-500/35'
+                    ? 'border-[var(--gc-border-focus)] shadow-lg'
+                    : 'hover:border-[var(--gc-border-focus)]'
                 }`}
               >
                 <div
@@ -207,7 +209,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                     <div className="flex items-start justify-between mb-4">
                       <IconBadge
                         icon={<Icon name="laptop_mac" size={22} />}
-                        variant={role === 'client' ? 'blue' : 'neutral'}
+                        variant={role === 'client' ? 'accent' : 'neutral'}
                         size="lg"
                         glow={role === 'client'}
                         className="group-hover:scale-105"
@@ -215,7 +217,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                       <div
                         className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${
                           role === 'client'
-                            ? 'bg-violet-600 border-violet-500 shadow-[0_0_12px_rgba(139,92,246,0.5)]'
+                            ? 'bg-[var(--gc-accent)] border-[var(--gc-accent)]'
                             : 'border-[var(--gc-border-light)] bg-transparent'
                         }`}
                       >
@@ -382,10 +384,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                 </div>
 
                 {(isPulling || pullProgress) && (
-                  <div className="mt-3 p-3 rounded-xl bg-[var(--gc-accent-muted)] border border-violet-500/30 flex flex-col gap-1.5 animate-fade-in">
+                  <div className="mt-3 p-3 rounded-xl bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex flex-col gap-1.5 animate-fade-in">
                     <div className="flex justify-between items-center text-[11px]">
                       <span className="font-semibold text-accent flex items-center gap-1.5">
-                        <Icon name="download" size={13} className="animate-bounce text-accent" />
+                        <Icon name="download" size={13} className="text-accent" />
                         {pullProgress?.status || 'Downloading weights...'}
                       </span>
                       {pullProgress?.completed && pullProgress?.total ? (
@@ -398,7 +400,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
                     </div>
                     <div className="w-full h-1 bg-[var(--gc-surface-sunken)] rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-violet-500 transition-all duration-300"
+                        className="h-full bg-[var(--gc-accent)] transition-all duration-300"
                         style={{
                           width:
                             pullProgress?.completed && pullProgress?.total

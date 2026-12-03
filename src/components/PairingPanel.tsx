@@ -9,6 +9,7 @@ import { Badge } from './common/Badge';
 import { Modal } from './common/Modal';
 import { EmptyState } from './common/EmptyState';
 import { StatusDot } from './common/StatusDot';
+import { TunnelQrPreview } from './common/TunnelQrPreview';
 import { useToast } from './common/Toast';
 
 export interface PairingPanelProps {
@@ -404,23 +405,26 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ mode }) => {
               </div>
 
               {tunnelUrl ? (
-                <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)]">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"></span>
-                    <span className="text-xs sm:text-sm font-mono font-semibold text-[var(--gc-text)] tracking-tight truncate">
-                      {tunnelUrl}
-                    </span>
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                      <span className="text-xs sm:text-sm font-mono font-semibold text-[var(--gc-text)] tracking-tight truncate">
+                        {tunnelUrl}
+                      </span>
+                    </div>
+                    <Button 
+                      size="sm" 
+                      variant="primary"
+                      onClick={() => copyToClipboard(generatedLink || tunnelUrl, 'tunnel')}
+                      className="shrink-0 text-xs px-3.5 py-1.5 flex items-center gap-1.5"
+                      title="Copies encrypted 1-click connect URL"
+                    >
+                      {copiedTunnel ? <Icon name="check" size={14} /> : <Icon name="content_copy" size={14} />}
+                      <span>{copiedTunnel ? 'Copied!' : 'Copy Connect Link'}</span>
+                    </Button>
                   </div>
-                  <Button 
-                    size="sm" 
-                    variant="primary"
-                    onClick={() => copyToClipboard(generatedLink || tunnelUrl, 'tunnel')}
-                    className="shrink-0 text-xs px-3.5 py-1.5 flex items-center gap-1.5"
-                    title="Copies encrypted 1-click connect URL"
-                  >
-                    {copiedTunnel ? <Icon name="check" size={14} /> : <Icon name="content_copy" size={14} />}
-                    <span>{copiedTunnel ? 'Copied!' : 'Copy Connect Link'}</span>
-                  </Button>
+                  <TunnelQrPreview url={generatedLink || tunnelUrl} />
                 </div>
               ) : isStartingTunnel ? (
                 <div className="p-3 rounded-lg bg-[var(--gc-surface)] border border-[var(--gc-border)] text-xs text-[var(--gc-text)] flex items-center gap-2.5">
@@ -616,7 +620,7 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ mode }) => {
                           <div className="text-mono text-[var(--gc-text-muted)] text-[11px] mt-0.5 truncate flex items-center gap-1.5">
                             <span>{primaryAddr}:{peer.port}</span>
                             {sortedAddrs.length > 1 && (
-                              <span className="text-[10px] text-zinc-500">
+                              <span className="text-[10px] text-[var(--gc-text-dim)]">
                                 (+{sortedAddrs.length - 1} alt IP{sortedAddrs.length > 2 ? 's' : ''})
                               </span>
                             )}

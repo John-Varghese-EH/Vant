@@ -503,3 +503,6 @@ export const primaStopHead = () =>
 
 export const primaGetLogs = () =>
   safeInvoke<string[]>('prima_get_logs');
+
+export const getTunnelQrDataUrl = (url: string) =>
+  safeInvoke<string>('get_tunnel_qr_data_url', { url });

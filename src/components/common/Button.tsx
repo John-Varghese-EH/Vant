@@ -25,7 +25,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({
   const variantClasses = {
     primary: 'btn-primary shadow-sm hover:shadow-md',
     danger: 'btn-danger shadow-sm hover:shadow-md',
-    ghost: 'btn-ghost hover:bg-white/5 active:bg-white/10',
+    ghost: 'btn-ghost hover:bg-[var(--gc-surface-elevated)] active:bg-[var(--gc-border)]',
     glass: 'btn-glass shadow-sm hover:shadow-md',
     secondary: 'btn-secondary',
   }[variant];

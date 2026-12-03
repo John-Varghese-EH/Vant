@@ -41,10 +41,10 @@ const variantStyles: Record<string, { bg: string; border: string; text: string; 
     glowColor: 'rgba(244, 63, 94, 0.25)',
   },
   neutral: {
-    bg: 'bg-gradient-to-b from-white/[0.08] to-white/[0.02]',
-    border: 'border-white/10',
-    text: 'text-zinc-300',
-    glowColor: 'rgba(255, 255, 255, 0.08)',
+    bg: 'bg-[var(--gc-surface-elevated)]',
+    border: 'border-[var(--gc-border)]',
+    text: 'text-[var(--gc-text-muted)]',
+    glowColor: 'rgba(139, 92, 246, 0.08)',
   },
 };
 

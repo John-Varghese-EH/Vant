@@ -35,6 +35,7 @@ import { ResourceMonitor } from './ResourceMonitor';
 import { ThemeToggle } from './common/ThemeToggle';
 import { AccentSelector } from './common/AccentSelector';
 import { CustomSelect } from './common/CustomSelect';
+import { TunnelQrPreview } from './common/TunnelQrPreview';
 import { useTheme } from '../hooks/useTheme';
 
 interface HostConsoleProps {
@@ -595,7 +596,36 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
       </aside>
 
       {/* Main Content */}
-      <div className="min-w-0" style={{ flex: 1, padding: 'var(--gc-space-xl)', overflowY: 'auto' }}>
+      <div className="min-w-0 flex-1 flex flex-col overflow-hidden">
+        {/* Sticky macOS-style Glass Chrome Titlebar */}
+        <header className="glass-chrome shrink-0 h-13 px-6 border-b flex items-center justify-between gap-4 z-10">
+          <div className="flex items-center gap-3 min-w-0">
+            <h1 className="text-[14px] font-semibold tracking-tight text-[var(--gc-text)] truncate">
+              {({
+                sessions: 'Overview',
+                model: 'Model Engine',
+                cluster: 'LAN Cluster (prima.cpp)',
+                catalog: 'App Store Catalog',
+                devices: 'Paired Devices',
+                users: 'Access & RBAC',
+                integrations: 'Integrations',
+                settings: 'Settings',
+              } as Record<string, string>)[activeNav] || 'Host Console'}
+            </h1>
+            <span className="text-[11px] font-mono text-[var(--gc-text-dim)] hidden sm:inline">
+              {isHosting ? `${sessions.length} active session${sessions.length === 1 ? '' : 's'}` : 'Standby'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Badge variant={isHosting ? 'success' : 'neutral'}>
+              <StatusDot status={isHosting ? 'active' : 'idle'} />
+              <span>{isHosting ? 'Host Online' : 'Offline'}</span>
+            </Badge>
+          </div>
+        </header>
+
+        <div className="min-w-0 flex-1 overflow-y-auto" style={{ padding: 'var(--gc-space-xl)' }}>
         
         {activeNav === 'sessions' && (
           <div className="flex flex-col gap-md">
@@ -624,12 +654,10 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
               }}
             >
               <div className="flex flex-wrap items-center justify-between gap-sm pb-3 border-b border-[var(--gc-border)]">
-                <div className="flex items-center gap-sm">
-                  <div className="w-9 h-9 rounded-xl bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex items-center justify-center text-accent shrink-0">
-                    <Icon name="sensors" size={18} />
-                  </div>
+                <div className="flex items-center gap-2.5">
+                  <Icon name="sensors" size={18} className="text-accent shrink-0" />
                   <div>
-                    <h2 style={{ fontSize: '16px', fontWeight: 600 }}>Quick Connect & Tunnel Hub</h2>
+                    <h2 style={{ fontSize: '15.5px', fontWeight: 600, letterSpacing: '-0.01em' }}>Quick Connect & Tunnel Hub</h2>
                     <p className="text-muted text-[12px]">
                       Pair another device on local Wi-Fi or across external networks via Noise-XX
                     </p>
@@ -701,6 +729,9 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                       Ephemeral, zero-config access outside Wi-Fi
                     </p>
                   </div>
+                  {liveTunnelUrl && (
+                    <TunnelQrPreview url={pairingLink || liveTunnelUrl} compact />
+                  )}
                   <div className="flex items-center gap-xs">
                     {liveTunnelUrl ? (
                       <>
@@ -829,46 +860,70 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
               </div>
             </div>
 
-            {/* Quick Action Station */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-md">
-              <div 
+            {/* Quick Navigation */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <button
+                type="button"
                 onClick={() => setActiveNav('catalog')}
-                className="card glass-panel cursor-pointer hover:border-[var(--gc-border-focus)] transition-all flex items-center gap-3 p-4 group"
+                className="kinetic-card text-left flex items-center justify-between gap-3 cursor-pointer group"
               >
-                <div className="w-10 h-10 rounded-xl bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
-                  <Icon name="storefront" size={20} />
+                <div className="min-w-0">
+                  <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[var(--gc-text-dim)]">
+                    16 Services
+                  </div>
+                  <div className="text-[14px] font-semibold text-[var(--gc-text)] tracking-tight mt-0.5">
+                    App Store Catalog
+                  </div>
+                  <div className="text-[12px] text-[var(--gc-text-muted)] mt-0.5 truncate">
+                    AI, Media &amp; RAG Suites
+                  </div>
                 </div>
-                <div>
-                  <div className="text-sm font-semibold text-[var(--gc-text)]">App Store Catalog</div>
-                  <div className="text-xs text-[var(--gc-text-muted)]">16 AI & Media Tools</div>
-                </div>
-              </div>
+                <span className="btn-icon-bubble shrink-0 group-hover:scale-105 group-hover:border-[var(--gc-border-focus)]">
+                  <Icon name="north_east" size={14} className="text-[var(--gc-text-muted)] group-hover:text-accent group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                </span>
+              </button>
 
-              <div 
+              <button
+                type="button"
                 onClick={() => setActiveNav('devices')}
-                className="card glass-panel cursor-pointer hover:border-emerald-500/40 transition-all flex items-center gap-3 p-4 group"
+                className="kinetic-card text-left flex items-center justify-between gap-3 cursor-pointer group"
               >
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 group-hover:scale-105 transition-transform">
-                  <Icon name="devices" size={20} />
+                <div className="min-w-0">
+                  <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[var(--gc-text-dim)]">
+                    Access Control
+                  </div>
+                  <div className="text-[14px] font-semibold text-[var(--gc-text)] tracking-tight mt-0.5">
+                    Paired Devices
+                  </div>
+                  <div className="text-[12px] text-[var(--gc-text-muted)] mt-0.5 truncate">
+                    Manage &amp; Invite Clients
+                  </div>
                 </div>
-                <div>
-                  <div className="text-sm font-semibold text-[var(--gc-text)]">Paired Client Devices</div>
-                  <div className="text-xs text-[var(--gc-text-muted)]">Manage & Invite Clients</div>
-                </div>
-              </div>
+                <span className="btn-icon-bubble shrink-0 group-hover:scale-105 group-hover:border-[var(--gc-border-focus)]">
+                  <Icon name="north_east" size={14} className="text-[var(--gc-text-muted)] group-hover:text-accent group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                </span>
+              </button>
 
-              <div 
+              <button
+                type="button"
                 onClick={() => setActiveNav('integrations')}
-                className="card glass-panel cursor-pointer hover:border-blue-500/40 transition-all flex items-center gap-3 p-4 group"
+                className="kinetic-card text-left flex items-center justify-between gap-3 cursor-pointer group"
               >
-                <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 group-hover:scale-105 transition-transform">
-                  <Icon name="widgets" size={20} />
+                <div className="min-w-0">
+                  <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[var(--gc-text-dim)]">
+                    127.0.0.1:11434
+                  </div>
+                  <div className="text-[14px] font-semibold text-[var(--gc-text)] tracking-tight mt-0.5">
+                    OpenAI Gateway
+                  </div>
+                  <div className="text-[12px] text-[var(--gc-text-muted)] mt-0.5 truncate">
+                    Claude Code &amp; Cursor
+                  </div>
                 </div>
-                <div>
-                  <div className="text-sm font-semibold text-[var(--gc-text)]">OpenAI Gateway</div>
-                  <div className="text-xs text-[var(--gc-text-muted)]">Cursor & Claude Code</div>
-                </div>
-              </div>
+                <span className="btn-icon-bubble shrink-0 group-hover:scale-105 group-hover:border-[var(--gc-border-focus)]">
+                  <Icon name="north_east" size={14} className="text-[var(--gc-text-muted)] group-hover:text-accent group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                </span>
+              </button>
             </div>
 
             {/* Live Host Hardware & GPU Monitor */}
@@ -1641,8 +1696,8 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                               Active
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-500/10 text-zinc-400 border border-zinc-500/20">
-                              <span className="w-1.5 h-1.5 rounded-full bg-zinc-500" />
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--gc-surface-sunken)] text-[var(--gc-text-muted)] border border-[var(--gc-border)]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--gc-text-dim)]" />
                               Offline
                             </span>
                           )}
@@ -2018,6 +2073,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
             </div>
           );
         })()}
+        </div>
       </div>
     </div>
   );
