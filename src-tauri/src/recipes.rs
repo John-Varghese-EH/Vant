@@ -247,6 +247,70 @@ pub fn build_catalog() -> Vec<ServiceRecipe> {
             documentation_url: "https://jan.ai/docs".into(),
             logo_url: None,
         },
+        ServiceRecipe {
+            id: "prima-cpp".into(),
+            name: "prima.cpp Cluster".into(),
+            description: "Distributed llama.cpp engine for running 30B-70B+ models across heterogeneous LAN devices with low memory pressure.".into(),
+            version: "1.0.2-cuda".into(),
+            category: ToolCategory::LlmEngine,
+            deployment: DeploymentMethod::DockerRun,
+            docker_image: Some("lizonghango00o1/prima.cpp:1.0.2-cuda".into()),
+            compose_template: Some(r#"services:
+  prima-cpp:
+    image: lizonghango00o1/prima.cpp:1.0.2-cuda
+    container_name: ghostcompute-prima-cpp
+    network_mode: host
+    volumes:
+      - ./data/prima/models:/root/prima.cpp/download
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped"#.into()),
+            native_install_url: Some("https://github.com/OpenCPIL/prima.cpp".into()),
+            ports: vec![
+                ExposedPort {
+                    container_port: 8080,
+                    host_port: 8080,
+                    protocol: "tcp".into(),
+                    description: "prima.cpp OpenAI API (Rank 0)".into(),
+                },
+                ExposedPort {
+                    container_port: 9000,
+                    host_port: 9000,
+                    protocol: "tcp".into(),
+                    description: "ZeroMQ Ring Data Port".into(),
+                },
+                ExposedPort {
+                    container_port: 10000,
+                    host_port: 10000,
+                    protocol: "tcp".into(),
+                    description: "ZeroMQ Ring Signal Port".into(),
+                },
+            ],
+            env_vars: vec![],
+            volumes: vec![VolumeMount {
+                host_path: "prima/models".into(),
+                container_path: "/root/prima.cpp/download".into(),
+                description: "GGUF model weights".into(),
+            }],
+            health_check: Some(HealthCheck {
+                endpoint: "http://localhost:8080/health".into(),
+                method: "GET".into(),
+                expected_status: 200,
+                interval_secs: 15,
+                timeout_secs: 5,
+            }),
+            gpu: GpuConfig { required: false, recommended_vram_mb: 4096, nvidia_runtime: true, rocm_support: false },
+            depends_on: vec![],
+            web_ui: false,
+            web_ui_path: None,
+            documentation_url: "https://github.com/OpenCPIL/prima.cpp".into(),
+            logo_url: None,
+        },
 
         // ── Category 2: AI Chat, RAG & Knowledge Workspaces ──
         ServiceRecipe {

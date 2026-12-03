@@ -40,11 +40,15 @@
 }
 
 :root {
-  /* Legacy & Theme Mappings */
-  --gc-bg: #07070b;
-  --gc-surface: #0e0e16;
-  --gc-surface-elevated: #151522;
-  --gc-surface-sunken: #050508;
+  /* Tinted Obsidian Dark Theme (Hex fallbacks + OKLCH P3 targets) */
+  --gc-bg: #08070d;
+  --gc-bg: oklch(11% 0.018 285);
+  --gc-surface: #0f0e17;
+  --gc-surface: oklch(15% 0.02 285);
+  --gc-surface-elevated: #161522;
+  --gc-surface-elevated: oklch(19% 0.022 285);
+  --gc-surface-sunken: #050409;
+  --gc-surface-sunken: oklch(8% 0.014 285);
   --gc-border: rgba(255, 255, 255, 0.08);
   --gc-border-light: rgba(255, 255, 255, 0.14);
   --gc-border-focus: rgba(139, 92, 246, 0.6);
@@ -63,9 +67,12 @@
   --gc-info: #3b82f6;
   --gc-info-muted: rgba(59, 130, 246, 0.14);
 
-  --gc-text: #f5f5fa;
-  --gc-text-muted: #8c8ca8;
-  --gc-text-dim: #5c5c78;
+  --gc-text: #f4f3fa;
+  --gc-text: oklch(96% 0.008 285);
+  --gc-text-muted: #9390ab;
+  --gc-text-muted: oklch(67% 0.028 285);
+  --gc-text-dim: #63607c;
+  --gc-text-dim: oklch(50% 0.028 285);
 
   --gc-font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --gc-font-mono: 'JetBrains Mono', monospace;
@@ -76,11 +83,11 @@
   --gc-space-lg: 24px;
   --gc-space-xl: 32px;
 
-  /* ── Continuous Curvature & Precision Easing Tokens (G2 / G3 Curvature) ── */
-  --gc-ease-g2: cubic-bezier(0.32, 0.72, 0, 1);       /* Apple G2 continuous curvature */
-  --gc-ease-g3: cubic-bezier(0.16, 1, 0.3, 1);        /* Extreme smooth deceleration G3 curve */
-  --gc-ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.15); /* Physics-backed micro-spring */
-  --gc-ease-in-out-g2: cubic-bezier(0.65, 0, 0.35, 1); /* Continuous inflection S-curve */
+  /* Continuous Curvature & Precision Easing Tokens (G2 / G3 Curvature) */
+  --gc-ease-g2: cubic-bezier(0.32, 0.72, 0, 1);
+  --gc-ease-g3: cubic-bezier(0.16, 1, 0.3, 1);
+  --gc-ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.15);
+  --gc-ease-in-out-g2: cubic-bezier(0.65, 0, 0.35, 1);
 
   --gc-radius-xs: 6px;
   --gc-radius-sm: 10px;
@@ -90,7 +97,7 @@
   --gc-radius-2xl: 36px;
   --gc-radius-full: 9999px;
 
-  /* ── G2/G3 Continuous Squircle Radius Tokens (True Apple Squircles) ── */
+  /* G2/G3 Continuous Squircle Radius Tokens */
   --gc-squircle-badge: 9px;
   --gc-squircle-sm: 7px;
   --gc-squircle-md: 10px;
@@ -98,16 +105,20 @@
 
   --gc-glass: blur(24px);
   --gc-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
-  --gc-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(255, 255, 255, 0.05) inset;
-  --gc-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.6), 0 1px 2px rgba(255, 255, 255, 0.08) inset;
+  --gc-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+  --gc-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.6), inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
 }
 
-/* Light Theme Overrides (Apple / Google / Samsung Hardware-Grade Depth) */
+/* Light Theme Overrides (Tinted Pearl Neutrals) */
 [data-theme="light"], .light {
-  --gc-bg: #eef1f6;
-  --gc-surface: #ffffff;
+  --gc-bg: #eef0f6;
+  --gc-bg: oklch(95.2% 0.008 285);
+  --gc-surface: #fbfbfe;
+  --gc-surface: oklch(99% 0.004 285);
   --gc-surface-elevated: #ffffff;
-  --gc-surface-sunken: #e7ebf2;
+  --gc-surface-elevated: oklch(99.6% 0.003 285);
+  --gc-surface-sunken: #e5e8f0;
+  --gc-surface-sunken: oklch(92.5% 0.01 285);
   --gc-border: rgba(15, 23, 42, 0.11);
   --gc-border-light: rgba(15, 23, 42, 0.19);
   --gc-border-focus: rgba(109, 40, 217, 0.75);
@@ -126,9 +137,12 @@
   --gc-info: #2563eb;
   --gc-info-muted: rgba(37, 99, 235, 0.11);
 
-  --gc-text: #0f172a;
-  --gc-text-muted: #475569;
-  --gc-text-dim: #64748b;
+  --gc-text: #11101d;
+  --gc-text: oklch(17% 0.02 285);
+  --gc-text-muted: #494761;
+  --gc-text-muted: oklch(42% 0.025 285);
+  --gc-text-dim: #666480;
+  --gc-text-dim: oklch(53% 0.022 285);
 
   --gc-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
   --gc-shadow-md: 0 8px 24px -4px rgba(15, 23, 42, 0.09), 0 2px 6px -1px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -136,15 +150,15 @@
 
   --color-accent: #6d28d9;
   --color-accent-light: #5b21b6;
-  --color-ghost-950: #eef1f6;
-  --color-ghost-900: #e7ebf2;
-  --color-ghost-850: #dde3ec;
-  --color-ghost-800: #cbd5e1;
-  --color-ghost-50: #0f172a;
-  --color-ghost-100: #1e293b;
-  --color-ghost-200: #334155;
-  --color-ghost-300: #475569;
-  --color-ghost-400: #64748b;
+  --color-ghost-950: #eef0f6;
+  --color-ghost-900: #e5e8f0;
+  --color-ghost-850: #dde1ec;
+  --color-ghost-800: #cbd2e1;
+  --color-ghost-50: #11101d;
+  --color-ghost-100: #1e1d30;
+  --color-ghost-200: #33324a;
+  --color-ghost-300: #494761;
+  --color-ghost-400: #666480;
 }
 
 @layer base {
@@ -231,7 +245,7 @@
     box-shadow: 0 12px 30px -6px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.95);
   }
   .double-bezel:hover {
-    border-color: rgba(139, 92, 246, 0.35);
+    border-color: var(--gc-border-focus);
   }
 
   .double-bezel-inner {

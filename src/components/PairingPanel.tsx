@@ -404,7 +404,7 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ mode }) => {
               </div>
 
               {tunnelUrl ? (
-                <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--gc-accent-muted)] border border-violet-500/30">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)]">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"></span>
                     <span className="text-xs sm:text-sm font-mono font-semibold text-[var(--gc-text)] tracking-tight truncate">
@@ -478,7 +478,7 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ mode }) => {
               </div>
 
               {generatedCode ? (
-                <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--gc-accent-muted)] border border-violet-500/30">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)]">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-mono text-lg sm:text-xl font-bold tracking-[0.08em] text-accent truncate">
                       {generatedCode}
@@ -603,7 +603,7 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ mode }) => {
                       className="flex justify-between items-center p-3.5 bg-[var(--gc-surface-sunken)] hover:bg-[var(--gc-surface-elevated)] border border-[var(--gc-border)] rounded-xl transition-all"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-accent shrink-0">
+                        <div className="w-10 h-10 rounded-xl bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex items-center justify-center text-accent shrink-0">
                           <Icon name="dns" size={20} />
                         </div>
                         <div className="min-w-0">
@@ -782,7 +782,7 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ mode }) => {
 
             {generatedLink ? (
               <div className="flex flex-col gap-2 mt-2">
-                <div className="flex gap-2 items-center p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-violet-500/30">
+                <div className="flex gap-2 items-center p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border-focus)]">
                   <input 
                     type="text" 
                     className="input text-mono text-xs flex-1 bg-transparent border-none p-0 select-all" 
@@ -826,7 +826,7 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ mode }) => {
         }
       >
         <div className="flex flex-col items-center gap-4 py-2">
-          <div className="w-14 h-14 rounded-full bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-accent">
+          <div className="w-14 h-14 rounded-full bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex items-center justify-center text-accent">
             <Icon name="verified_user" size={28} />
           </div>
           <p className="text-muted text-center text-xs max-w-xs leading-relaxed">

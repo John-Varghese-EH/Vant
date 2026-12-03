@@ -26,6 +26,12 @@ fn default_max_context_tokens() -> u32 {
 fn default_api_proxy_port() -> u16 {
     11434
 }
+fn default_inference_engine() -> String {
+    "ollama".to_string()
+}
+fn default_inference_port() -> u16 {
+    11434
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct AppSettings {
@@ -55,6 +61,10 @@ pub struct AppSettings {
     pub api_proxy_port: u16,
     #[serde(default)]
     pub api_proxy_key: Option<String>,
+    #[serde(default = "default_inference_engine")]
+    pub inference_engine: String,
+    #[serde(default = "default_inference_port")]
+    pub inference_port: u16,
 }
 
 impl Default for AppSettings {
@@ -75,6 +85,8 @@ impl Default for AppSettings {
             api_proxy_enabled: false,
             api_proxy_port: default_api_proxy_port(),
             api_proxy_key: None,
+            inference_engine: default_inference_engine(),
+            inference_port: default_inference_port(),
         }
     }
 }

@@ -15,6 +15,16 @@ use crate::admission::AdmissionGate;
 use crate::peer_store::PeerStore;
 use crate::transport;
 use crate::client::{HttpProxyRequest, HttpProxyResponseChunk};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+
+pub static HOST_UPSTREAM_PORT: AtomicU16 = AtomicU16::new(11434);
+pub static HOST_UPSTREAM_PRIMA: AtomicBool = AtomicBool::new(false);
+
+pub fn set_host_upstream(engine: &str, port: u16) {
+    let is_prima = engine.eq_ignore_ascii_case("prima") || engine.eq_ignore_ascii_case("custom");
+    HOST_UPSTREAM_PRIMA.store(is_prima, Ordering::Relaxed);
+    HOST_UPSTREAM_PORT.store(if port == 0 { 11434 } else { port }, Ordering::Relaxed);
+}
 
 #[derive(Debug, Error)]
 pub enum ServerError {
@@ -329,9 +339,61 @@ impl HostServer {
                                                                             if let Ok(proxy_req) = serde_json::from_value::<HttpProxyRequest>(parsed) {
                                                                                 let tx_out_clone = tx_out.clone();
                                                                                 let owned_permit = admission_gate.acquire_owned().await.ok();
-                                                                                let dest_port = proxy_req.target_port.unwrap_or(11434);
+                                                                                let is_prima_upstream = HOST_UPSTREAM_PRIMA.load(Ordering::Relaxed);
+                                                                                let configured_port = HOST_UPSTREAM_PORT.load(Ordering::Relaxed);
+                                                                                let dest_port = match proxy_req.target_port {
+                                                                                    Some(p) if p != 11434 => p,
+                                                                                    _ => configured_port,
+                                                                                };
                                                                                 tokio::spawn(async move {
                                                                                     let _held_permit = owned_permit;
+                                                                                    let req_path = proxy_req.path.as_str();
+
+                                                                                    // Bridge Ollama discovery endpoints (/api/tags, /api/version) when Host runs prima.cpp / llama-server
+                                                                                    if is_prima_upstream && (req_path == "/api/tags" || req_path == "/api/version") {
+                                                                                        let client = reqwest::Client::new();
+                                                                                        let models_url = format!("http://127.0.0.1:{}/v1/models", dest_port);
+                                                                                        let (status_code, body_bytes) = if req_path == "/api/version" {
+                                                                                            (200u16, br#"{"version":"prima.cpp-bridge"}"#.to_vec())
+                                                                                        } else {
+                                                                                            match client.get(&models_url).send().await {
+                                                                                                Ok(res) if res.status().is_success() => {
+                                                                                                    let json: serde_json::Value = res.json().await.unwrap_or_default();
+                                                                                                    let mut ollama_models = Vec::new();
+                                                                                                    if let Some(arr) = json.get("data").and_then(|d| d.as_array()) {
+                                                                                                        for m in arr {
+                                                                                                            if let Some(id) = m.get("id").and_then(|s| s.as_str()) {
+                                                                                                                ollama_models.push(serde_json::json!({
+                                                                                                                    "name": id,
+                                                                                                                    "model": id,
+                                                                                                                    "modified_at": "2026-12-03T00:00:00Z",
+                                                                                                                    "size": 0,
+                                                                                                                    "digest": "prima-cpp",
+                                                                                                                    "details": { "format": "gguf", "family": "prima.cpp" }
+                                                                                                                }));
+                                                                                                            }
+                                                                                                        }
+                                                                                                    }
+                                                                                                    let payload = serde_json::json!({ "models": ollama_models });
+                                                                                                    (200u16, serde_json::to_vec(&payload).unwrap_or_default())
+                                                                                                }
+                                                                                                _ => (502u16, br#"{"models":[]}"#.to_vec()),
+                                                                                            }
+                                                                                        };
+                                                                                        let chunk = HttpProxyResponseChunk {
+                                                                                            action: "http_proxy_chunk".to_string(),
+                                                                                            req_id: proxy_req.req_id.clone(),
+                                                                                            status_code: Some(status_code),
+                                                                                            headers: Some(vec![("content-type".to_string(), "application/json".to_string())]),
+                                                                                            data_base64: Some(BASE64.encode(&body_bytes)),
+                                                                                            done: true,
+                                                                                        };
+                                                                                        if let Ok(bytes) = serde_json::to_vec(&chunk) {
+                                                                                            let _ = tx_out_clone.send(bytes).await;
+                                                                                        }
+                                                                                        return;
+                                                                                    }
+
                                                                                     let target_url = format!("http://127.0.0.1:{}{}", dest_port, proxy_req.path);
                                                                                 
                                                                                 let client = reqwest::Client::new();

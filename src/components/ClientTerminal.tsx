@@ -507,9 +507,8 @@ export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) =
                     </div>
                   </div>
 
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] text-[11px] font-semibold tracking-wider uppercase text-[var(--gc-text-muted)] mb-3">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-                    <span>Private Mesh Compute</span>
+                  <div className="text-[11px] font-mono font-medium tracking-[0.16em] uppercase text-accent mb-2.5">
+                    P2P GPU Compute
                   </div>
 
                   <h3 className="text-2xl font-bold tracking-tight text-[var(--gc-text)] mb-2">
@@ -531,7 +530,7 @@ export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) =
                           {discoveredPeers.map((peer) => (
                             <div
                               key={peer.peer_id}
-                              className="flex items-center justify-between gap-sm px-4 py-3 rounded-2xl border transition-all hover:border-violet-500/40"
+                              className="flex items-center justify-between gap-sm px-4 py-3 rounded-2xl border transition-all hover:border-[var(--gc-border-focus)]"
                               style={{
                                 background: 'var(--gc-surface)',
                                 borderColor: 'var(--gc-border)',
@@ -579,14 +578,14 @@ export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) =
                       {PROMPT_STARTERS.map((starter, idx) => (
                         <div
                           key={idx}
-                          className="starter-card group text-left p-4 rounded-2xl border border-[var(--gc-border)] bg-[var(--gc-surface)] hover:border-violet-500/35 hover:shadow-lg transition-all cursor-pointer relative overflow-hidden"
+                          className="starter-card group text-left p-4 rounded-2xl border border-[var(--gc-border)] bg-[var(--gc-surface)] hover:border-[var(--gc-border-focus)] hover:shadow-lg transition-all cursor-pointer relative overflow-hidden"
                           onClick={() => handleStarterClick(starter)}
                         >
                           <div className="flex items-center justify-between mb-2">
                             <span className="badge badge-neutral text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full">
                               {starter.category}
                             </span>
-                            <div className="w-7 h-7 rounded-full bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex items-center justify-center group-hover:scale-110 group-hover:bg-violet-500/15 group-hover:border-violet-500/30 transition-all">
+                            <div className="w-7 h-7 rounded-full bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex items-center justify-center group-hover:scale-110 group-hover:bg-[var(--gc-accent-muted)] group-hover:border-[var(--gc-border-focus)] transition-all">
                               {starter.icon}
                             </div>
                           </div>

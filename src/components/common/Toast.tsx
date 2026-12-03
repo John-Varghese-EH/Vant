@@ -67,7 +67,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       case 'warning':
         return { name: 'warning', color: 'text-amber-400', border: 'border-amber-500/30', bg: 'bg-amber-500/10' };
       default:
-        return { name: 'info', color: 'text-violet-400', border: 'border-violet-500/30', bg: 'bg-violet-500/10' };
+        return { name: 'info', color: 'text-accent', border: 'border-[var(--gc-border-focus)]', bg: 'bg-[var(--gc-accent-muted)]' };
     }
   };
 

@@ -30,6 +30,7 @@ import { Logo } from './common/Logo';
 import { IntegrationsPanel } from './IntegrationsPanel';
 import { AppStoreCatalog } from './AppStoreCatalog';
 import { UserManagementPanel } from './UserManagementPanel';
+import { PrimaClusterPanel } from './PrimaClusterPanel';
 import { ResourceMonitor } from './ResourceMonitor';
 import { ThemeToggle } from './common/ThemeToggle';
 import { AccentSelector } from './common/AccentSelector';
@@ -42,7 +43,7 @@ interface HostConsoleProps {
 
 export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
   const toast = useToast();
-  const [activeNav, setActiveNav] = useState<'sessions' | 'catalog' | 'users' | 'devices' | 'model' | 'integrations' | 'settings'>('sessions');
+  const [activeNav, setActiveNav] = useState<'sessions' | 'catalog' | 'users' | 'devices' | 'model' | 'cluster' | 'integrations' | 'settings'>('sessions');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { isHosting, sessions, hostingError, startHosting, stopHosting, killSession } = useHosting();
   const { status: ollamaStatus, models, pullModel, swapModel, startEngine, isStarting, ollamaError, pullProgress, isPulling } = useOllama();
@@ -393,6 +394,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
           {[
             { id: 'sessions', label: 'Overview', icon: 'layers' },
             { id: 'model', label: 'Model Engine', icon: 'memory' },
+            { id: 'cluster', label: 'LAN Cluster', icon: 'hub' },
             { id: 'catalog', label: 'App Store', icon: 'storefront' },
             { id: 'devices', label: 'Paired Devices', icon: 'devices' },
             { id: 'users', label: 'Access & RBAC', icon: 'verified_user' },
@@ -623,7 +625,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
             >
               <div className="flex flex-wrap items-center justify-between gap-sm pb-3 border-b border-[var(--gc-border)]">
                 <div className="flex items-center gap-sm">
-                  <div className="w-9 h-9 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-accent shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex items-center justify-center text-accent shrink-0">
                     <Icon name="sensors" size={18} />
                   </div>
                   <div>
@@ -831,9 +833,9 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-md">
               <div 
                 onClick={() => setActiveNav('catalog')}
-                className="card glass-panel cursor-pointer hover:border-violet-500/40 transition-all flex items-center gap-3 p-4 group"
+                className="card glass-panel cursor-pointer hover:border-[var(--gc-border-focus)] transition-all flex items-center gap-3 p-4 group"
               >
-                <div className="w-10 h-10 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
+                <div className="w-10 h-10 rounded-xl bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
                   <Icon name="storefront" size={20} />
                 </div>
                 <div>
@@ -906,6 +908,10 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
               </div>
             )}
           </div>
+        )}
+
+        {activeNav === 'cluster' && (
+          <PrimaClusterPanel />
         )}
 
         {activeNav === 'catalog' && (
@@ -1365,7 +1371,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
               <div className="card glass-panel flex flex-col gap-md" style={{ padding: '22px' }}>
                 <div className="flex flex-wrap justify-between items-center gap-3 pb-3 border-b border-[var(--gc-border)]">
                   <div className="flex items-center gap-sm">
-                    <div className="w-8 h-8 rounded-lg bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-accent shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex items-center justify-center text-accent shrink-0">
                       <Icon name="tune" size={16} />
                     </div>
                     <div>
@@ -1906,7 +1912,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
               <div className="card glass-panel flex flex-col gap-md" style={{ padding: '22px' }}>
                 <div className="flex flex-wrap justify-between items-center gap-3 pb-3 border-b border-[var(--gc-border)]">
                   <div className="flex items-center gap-sm">
-                    <div className="w-8 h-8 rounded-lg bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-accent shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex items-center justify-center text-accent shrink-0">
                       <Icon name="palette" size={16} />
                     </div>
                     <div>

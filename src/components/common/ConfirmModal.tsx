@@ -47,7 +47,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
             variant === 'danger'
               ? 'bg-rose-500/10 border-rose-500/25 text-rose-400'
-              : 'bg-violet-500/10 border-violet-500/25 text-violet-400'
+              : 'bg-[var(--gc-accent-muted)] border-[var(--gc-border-focus)] text-accent'
           }`}
         >
           <Icon name={variant === 'danger' ? 'warning' : 'info'} size={20} />

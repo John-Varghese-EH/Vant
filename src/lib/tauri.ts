@@ -159,6 +159,8 @@ export interface AppSettings {
   api_proxy_enabled: boolean;
   api_proxy_port: number;
   api_proxy_key: string | null;
+  inference_engine: 'ollama' | 'prima' | 'custom' | string;
+  inference_port: number;
 }
 
 export type OllamaStatus = 'NotInstalled' | 'Stopped' | 'Running';
@@ -432,3 +434,72 @@ export const vantSetModelAlias = (alias: string, target: string) =>
 
 export const vantRemoveModelAlias = (alias: string) =>
   safeInvoke<boolean>('vant_remove_model_alias', { alias });
+
+// prima.cpp Distributed Cluster
+export interface PrimaEnvironment {
+  os: string;
+  native_supported: boolean;
+  llama_server_path: string | null;
+  llama_cli_path: string | null;
+  has_cuda: boolean;
+  has_docker: boolean;
+  has_build_tools: boolean;
+  head_running: boolean;
+  server_healthy: boolean;
+  loaded_models: string[];
+  local_ip: string;
+}
+
+export interface PrimaClusterNode {
+  name: string;
+  ip: string;
+  vram_gb: number;
+  gpu_layers: number | null;
+  is_master: boolean;
+}
+
+export interface PrimaClusterConfig {
+  model_path: string;
+  ctx_size: number;
+  port: number;
+  prefetch: boolean;
+  keep_out_in_cuda: boolean;
+  cont_batching: boolean;
+  parallel_slots: number;
+  layer_window: string | null;
+  data_port: number;
+  signal_port: number;
+  nodes: PrimaClusterNode[];
+}
+
+export interface PrimaNodeCommand {
+  rank: number;
+  name: string;
+  ip: string;
+  next_ip: string;
+  role: string;
+  command: string;
+}
+
+export interface PrimaClusterPlan {
+  world_size: number;
+  master_ip: string;
+  api_endpoint: string;
+  commands: PrimaNodeCommand[];
+  install_script: string;
+}
+
+export const primaDetectEnvironment = (port?: number) =>
+  safeInvoke<PrimaEnvironment>('prima_detect_environment', { port });
+
+export const primaGenerateClusterPlan = (config: PrimaClusterConfig) =>
+  safeInvoke<PrimaClusterPlan>('prima_generate_cluster_plan', { config });
+
+export const primaStartHead = (config: PrimaClusterConfig) =>
+  safeInvoke<void>('prima_start_head', { config });
+
+export const primaStopHead = () =>
+  safeInvoke<void>('prima_stop_head');
+
+export const primaGetLogs = () =>
+  safeInvoke<string[]>('prima_get_logs');

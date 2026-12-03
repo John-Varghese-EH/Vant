@@ -11,10 +11,10 @@ export interface IconBadgeProps {
 
 const variantStyles: Record<string, { bg: string; border: string; text: string; glowColor: string }> = {
   accent: {
-    bg: 'bg-gradient-to-b from-violet-500/15 to-violet-900/30',
-    border: 'border-violet-500/25',
-    text: 'text-violet-300',
-    glowColor: 'rgba(139, 92, 246, 0.25)',
+    bg: 'bg-[var(--gc-accent-muted)]',
+    border: 'border-[var(--gc-border-focus)]',
+    text: 'text-accent',
+    glowColor: 'var(--gc-accent-muted)',
   },
   emerald: {
     bg: 'bg-gradient-to-b from-emerald-500/15 to-emerald-950/30',

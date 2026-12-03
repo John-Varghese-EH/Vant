@@ -20,6 +20,7 @@ pub mod model_alias;
 pub mod integrations;
 pub mod cli;
 pub mod og_qr;
+pub mod prima;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -57,6 +58,7 @@ pub struct AppState {
     pub api_proxy: Arc<Mutex<ApiProxyHandle>>,
     pub orchestrator: Arc<crate::orchestrator::Orchestrator>,
     pub active_tunnel_url: Arc<Mutex<Option<String>>>,
+    pub prima_manager: Arc<Mutex<crate::prima::PrimaManager>>,
 }
 
 // -- Discovery commands --
@@ -928,6 +930,7 @@ async fn save_settings(
     state: tauri::State<'_, AppState>,
     settings: AppSettings,
 ) -> Result<(), String> {
+    crate::server::set_host_upstream(&settings.inference_engine, settings.inference_port);
     let mut store = state.settings.lock().await;
     store.save(settings).map_err(|e| format!("{}", e))
 }
@@ -1211,6 +1214,64 @@ async fn vant_remove_model_alias(alias: String) -> Result<bool, String> {
     Ok(removed)
 }
 
+#[tauri::command]
+async fn prima_detect_environment(
+    state: tauri::State<'_, AppState>,
+    port: Option<u16>,
+) -> Result<crate::prima::PrimaEnvironment, String> {
+    let settings = state.settings.lock().await.get();
+    let target_port = port.unwrap_or(if settings.inference_engine == "prima" {
+        settings.inference_port
+    } else {
+        8080
+    });
+    let head_running = {
+        let mut mgr = state.prima_manager.lock().await;
+        mgr.is_running()
+    };
+    Ok(crate::prima::detect_environment(target_port, head_running).await)
+}
+
+#[tauri::command]
+async fn prima_generate_cluster_plan(
+    config: crate::prima::PrimaClusterConfig,
+) -> Result<crate::prima::PrimaClusterPlan, String> {
+    Ok(crate::prima::generate_cluster_plan(&config))
+}
+
+#[tauri::command]
+async fn prima_start_head(
+    state: tauri::State<'_, AppState>,
+    config: crate::prima::PrimaClusterConfig,
+) -> Result<(), String> {
+    {
+        let mut mgr = state.prima_manager.lock().await;
+        mgr.start_head(&config).await?;
+    }
+    // Automatically switch Host upstream to prima.cpp on the configured port
+    {
+        let mut store = state.settings.lock().await;
+        let mut updated = store.get();
+        updated.inference_engine = "prima".to_string();
+        updated.inference_port = config.port;
+        crate::server::set_host_upstream(&updated.inference_engine, updated.inference_port);
+        let _ = store.save(updated);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn prima_stop_head(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut mgr = state.prima_manager.lock().await;
+    mgr.stop_head().await
+}
+
+#[tauri::command]
+async fn prima_get_logs(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
+    let mgr = state.prima_manager.lock().await;
+    Ok(mgr.get_logs().await)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1237,6 +1298,11 @@ pub fn run() {
             let settings_store =
                 SettingsStore::open(&settings_path).expect("Failed to load settings");
 
+            {
+                let initial = settings_store.get();
+                crate::server::set_host_upstream(&initial.inference_engine, initial.inference_port);
+            }
+
             // Build app state
             let state = AppState {
                 identity: Arc::new(identity),
@@ -1253,6 +1319,7 @@ pub fn run() {
                 api_proxy: Arc::new(Mutex::new(ApiProxyHandle::new())),
                 orchestrator: Arc::new(crate::orchestrator::Orchestrator::new(data_dir.clone())),
                 active_tunnel_url: Arc::new(Mutex::new(None)),
+                prima_manager: Arc::new(Mutex::new(crate::prima::PrimaManager::new())),
             };
             app.manage(state);
 
@@ -1407,6 +1474,12 @@ pub fn run() {
             vant_list_model_aliases,
             vant_set_model_alias,
             vant_remove_model_alias,
+            // prima.cpp Distributed Cluster
+            prima_detect_environment,
+            prima_generate_cluster_plan,
+            prima_start_head,
+            prima_stop_head,
+            prima_get_logs,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run application");

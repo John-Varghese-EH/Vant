@@ -444,12 +444,13 @@ async fn handle_proxy_request(
                 }
             }
         } else {
-            // Check local Ollama at http://127.0.0.1:11434/v1/models
+            // Check local upstream engine (Ollama :11434 or prima.cpp :8080)
             let client = reqwest::Client::builder()
                 .timeout(std::time::Duration::from_millis(1500))
                 .build()
                 .unwrap_or_default();
-            if let Ok(res) = client.get("http://127.0.0.1:11434/v1/models").send().await {
+            let models_url = format!("http://127.0.0.1:{}/v1/models", settings.inference_port);
+            if let Ok(res) = client.get(&models_url).send().await {
                 if let Ok(mut json) = res.json::<serde_json::Value>().await {
                     if let Some(data) = json.get_mut("data").and_then(|d| d.as_array_mut()) {
                         aggregated_models.append(data);
@@ -569,8 +570,8 @@ async fn handle_proxy_request(
     }
 
     if !is_connected {
-        // Universal fallback: proxy to local Ollama instance on 127.0.0.1:11434 (Host mode or standalone)
-        let local_url = format!("http://127.0.0.1:11434{}", path);
+        // Universal fallback: proxy to local upstream engine (Ollama :11434 or prima.cpp :8080)
+        let local_url = format!("http://127.0.0.1:{}{}", settings.inference_port, path);
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(300))
             .build()
