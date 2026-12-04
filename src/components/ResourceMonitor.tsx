@@ -1,46 +1,117 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Icon } from './common/Icon';
+import { Button } from './common/Button';
 import { SystemStats, getHostSysStats } from '../lib/tauri';
 
-export function ResourceMonitor() {
+interface ResourceMonitorProps {
+  onDemand?: boolean;
+  isConnected?: boolean;
+}
+
+export function ResourceMonitor({ onDemand = false, isConnected = true }: ResourceMonitorProps) {
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [streaming, setStreaming] = useState(!onDemand);
+
+  const fetchStats = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await getHostSysStats();
+      setStats(result);
+      setError(null);
+    } catch (e: any) {
+      setError(e?.toString?.() || 'Failed to fetch telemetry');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
+    if (!streaming) return;
 
-    const fetchStats = async () => {
-      try {
-        const result = await getHostSysStats();
-        if (active) {
-          setStats(result);
-          setError(null);
-        }
-      } catch (e: any) {
-        if (active) {
-          setError(e.toString());
-        }
-      }
+    let active = true;
+    const poll = async () => {
+      if (!active || document.hidden) return;
+      await fetchStats();
     };
 
-    fetchStats();
-    const interval = setInterval(fetchStats, 2000);
+    poll();
+    const interval = setInterval(poll, 2000);
+
+    const handleVisibility = () => {
+      if (document.hidden && onDemand) {
+        setStreaming(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       active = false;
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, []);
+  }, [streaming, onDemand, fetchStats]);
 
   if (error) {
     return (
       <div className="double-bezel">
         <div className="double-bezel-inner flex flex-col gap-sm">
-          <div className="flex items-center gap-xs text-danger">
-            <Icon name="error" size={18} />
-            <h3 className="text-sm font-semibold tracking-tight">Hardware Telemetry Offline</h3>
+          <div className="flex items-center justify-between gap-sm">
+            <div className="flex items-center gap-xs text-danger">
+              <Icon name="error" size={18} />
+              <h3 className="text-sm font-semibold tracking-tight">Hardware Telemetry Offline</h3>
+            </div>
+            <Button size="sm" variant="secondary" onClick={fetchStats} disabled={loading}>
+              <Icon name="refresh" size={13} />
+              <span>Retry</span>
+            </Button>
           </div>
           <p className="text-muted text-xs">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!stats && onDemand && !streaming) {
+    return (
+      <div className="double-bezel">
+        <div className="double-bezel-inner flex flex-col items-center justify-center py-12 px-6 gap-4 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-accent">
+            <Icon name="vital_signs" size={24} />
+          </div>
+          <div className="flex flex-col gap-1 max-w-md">
+            <h3 className="text-sm font-bold text-[var(--gc-text)] tracking-tight">
+              Server Resource Usage (On-Demand)
+            </h3>
+            <p className="text-muted text-xs leading-relaxed">
+              {isConnected
+                ? 'Telemetry streaming is paused so no background data is pulled from the server until you request it.'
+                : 'Connect to a GPU host to inspect remote VRAM, CPU, and RAM usage on request.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={fetchStats}
+              disabled={loading}
+              className="rounded-full px-4"
+            >
+              <Icon name="vital_signs" size={14} className={loading ? 'spinner' : ''} />
+              <span>{loading ? 'Fetching...' : 'Check Server Usage'}</span>
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setStreaming(true)}
+              disabled={loading}
+              className="rounded-full px-4"
+            >
+              <Icon name="play_arrow" size={14} />
+              <span>Start Live Stream</span>
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -51,7 +122,7 @@ export function ResourceMonitor() {
       <div className="double-bezel">
         <div className="double-bezel-inner flex flex-col items-center justify-center py-12 gap-sm">
           <Icon name="vital_signs" size={24} className="text-accent spinner" />
-          <div className="text-muted text-xs tracking-wide">Streaming real-time hardware telemetry...</div>
+          <div className="text-muted text-xs tracking-wide">Fetching hardware telemetry...</div>
         </div>
       </div>
     );
@@ -116,14 +187,41 @@ export function ResourceMonitor() {
             </div>
           </div>
 
-          <div
-            className="flex items-center gap-1.5 text-muted text-xs bg-[var(--gc-surface-sunken)] px-2.5 py-1 rounded-[var(--gc-squircle-sm)] border border-[var(--gc-border)] whitespace-nowrap shrink-0"
-            style={{ borderRadius: 'var(--gc-squircle-sm)' }}
-          >
-            <Icon name="schedule" size={12} className="text-accent" />
-            <span className="text-mono font-medium text-[var(--gc-text)]">
-              Up {formatUptime(stats.uptime_seconds)}
-            </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {onDemand && (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={fetchStats}
+                  disabled={loading}
+                  className="rounded-full px-3 py-1 text-[11px]"
+                  title="Fetch latest server resource usage"
+                >
+                  <Icon name="refresh" size={12} className={loading ? 'spinner' : ''} />
+                  <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant={streaming ? 'danger' : 'primary'}
+                  onClick={() => setStreaming((s) => !s)}
+                  className="rounded-full px-3 py-1 text-[11px]"
+                  title={streaming ? 'Stop live telemetry streaming' : 'Start 2s live telemetry stream'}
+                >
+                  <Icon name={streaming ? 'stop_circle' : 'play_arrow'} size={12} />
+                  <span>{streaming ? 'Stop Stream' : 'Live Stream'}</span>
+                </Button>
+              </>
+            )}
+            <div
+              className="flex items-center gap-1.5 text-muted text-xs bg-[var(--gc-surface-sunken)] px-2.5 py-1 rounded-[var(--gc-squircle-sm)] border border-[var(--gc-border)] whitespace-nowrap shrink-0"
+              style={{ borderRadius: 'var(--gc-squircle-sm)' }}
+            >
+              <Icon name="schedule" size={12} className="text-accent" />
+              <span className="text-mono font-medium text-[var(--gc-text)]">
+                Up {formatUptime(stats.uptime_seconds)}
+              </span>
+            </div>
           </div>
         </div>
 

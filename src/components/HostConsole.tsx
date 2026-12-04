@@ -20,6 +20,7 @@ import {
   detectGpuHardware,
   DockerStatus,
   GpuInfo,
+  openExternalUrl,
   safeListen
 } from '../lib/tauri';
 import { Button } from './common/Button';
@@ -1731,7 +1732,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                           <Button 
                             variant="ghost" 
                             size="sm"
-                            onClick={() => window.open(cur.cloudflare_tunnel_url!, '_blank')}
+                            onClick={() => openExternalUrl(cur.cloudflare_tunnel_url!)}
                             className="flex items-center gap-xs"
                             title="Open URL in browser"
                           >

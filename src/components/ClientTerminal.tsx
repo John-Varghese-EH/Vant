@@ -1040,7 +1040,7 @@ export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) =
       ) : (
         <div style={{ flex: 1, overflowY: 'auto', padding: 'var(--gc-space-xl)', display: 'flex', justifyContent: 'center' }}>
           <div style={{ width: '100%', maxWidth: '600px' }}>
-            <ResourceMonitor />
+            <ResourceMonitor onDemand isConnected={isConnected} />
           </div>
         </div>
       )}

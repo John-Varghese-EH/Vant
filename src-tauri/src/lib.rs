@@ -1233,6 +1233,75 @@ async fn vant_list_integrations() -> Result<Vec<crate::integrations::Integration
 }
 
 #[tauri::command]
+async fn open_external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_shell::ShellExt;
+    #[allow(deprecated)]
+    app.shell()
+        .open(&url, None)
+        .map_err(|e| format!("Failed to open URL '{}': {}", url, e))
+}
+
+fn spawn_cli_in_terminal(cli_cmd: &str, endpoint: &str) -> Result<(), String> {
+    let shell_cmd = format!(
+        "export ANTHROPIC_BASE_URL=\"{ep}\" ANTHROPIC_AUTH_TOKEN=\"vant\" ANTHROPIC_API_KEY=\"\" OPENAI_BASE_URL=\"{ep}/v1\" OPENAI_API_KEY=\"vant\" OLLAMA_HOST=\"{ep}\"; {cmd}",
+        ep = endpoint,
+        cmd = cli_cmd
+    );
+
+    #[cfg(target_os = "linux")]
+    {
+        let terminals: &[(&str, &[&str])] = &[
+            ("x-terminal-emulator", &["-e", "bash", "-lc"]),
+            ("gnome-terminal", &["--", "bash", "-lc"]),
+            ("konsole", &["-e", "bash", "-lc"]),
+            ("xfce4-terminal", &["-e", "bash", "-lc"]),
+            ("kitty", &["bash", "-lc"]),
+            ("alacritty", &["-e", "bash", "-lc"]),
+            ("xterm", &["-e", "bash", "-lc"]),
+        ];
+        for (term, args) in terminals {
+            if let Ok(_) = std::process::Command::new(term)
+                .args(*args)
+                .arg(format!("{}; exec bash", shell_cmd))
+                .spawn()
+            {
+                return Ok(());
+            }
+        }
+        Err("No supported terminal emulator found (gnome-terminal, konsole, kitty, alacritty, xterm).".to_string())
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let escaped = shell_cmd.replace('\\', "\\\\").replace('"', "\\\"");
+        std::process::Command::new("osascript")
+            .args([
+                "-e",
+                &format!("tell application \"Terminal\" to do script \"{}\"", escaped),
+                "-e",
+                "tell application \"Terminal\" to activate",
+            ])
+            .spawn()
+            .map_err(|e| format!("Failed to open Terminal.app: {}", e))?;
+        Ok(())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let ps_cmd = format!(
+            "$env:ANTHROPIC_BASE_URL='{ep}'; $env:ANTHROPIC_AUTH_TOKEN='vant'; $env:ANTHROPIC_API_KEY=''; $env:OPENAI_BASE_URL='{ep}/v1'; $env:OPENAI_API_KEY='vant'; $env:OLLAMA_HOST='{ep}'; {cmd}",
+            ep = endpoint,
+            cmd = cli_cmd
+        );
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "powershell", "-NoExit", "-Command", &ps_cmd])
+            .spawn()
+            .map_err(|e| format!("Failed to open PowerShell: {}", e))?;
+        Ok(())
+    }
+}
+
+#[tauri::command]
 async fn vant_launch_integration(
     id: String,
     model: String,
@@ -1243,7 +1312,7 @@ async fn vant_launch_integration(
         .ok_or_else(|| format!("Integration '{}' not found", id))?;
 
     let settings = state.settings.lock().await.get();
-    let port = settings.api_proxy_port;
+    let port = if settings.api_proxy_port == 0 { 11434 } else { settings.api_proxy_port };
     let endpoint = format!("http://127.0.0.1:{}", port);
 
     if config_only {
@@ -1251,12 +1320,30 @@ async fn vant_launch_integration(
         Ok(format!("Configuration successfully injected into {}", path))
     } else {
         integration.inject_config(&model, &endpoint)?;
+        integration.check_binary()?;
+
+        let is_cli = matches!(
+            id.as_str(),
+            "claude" | "codex" | "opencode" | "droid" | "deepseek" | "hermes" | "openclaw" | "chatgpt"
+        );
+        if is_cli {
+            let cli_cmd = match id.as_str() {
+                "claude" => format!("claude --model {}", model),
+                "codex" => format!("codex --model {}", model),
+                "opencode" => format!("opencode --model {}", model),
+                _ => format!("{} --model {}", id, model),
+            };
+            spawn_cli_in_terminal(&cli_cmd, &endpoint)?;
+            return Ok(format!("Opened {} in terminal with model {}", integration.display_name(), model));
+        }
+
+        let display_name = integration.display_name().to_string();
         let m = model.clone();
         let ep = endpoint.clone();
         tokio::task::spawn_blocking(move || {
             let _ = integration.execute(&m, &[], &ep);
         });
-        Ok(format!("Launched {} with model {}", id, model))
+        Ok(format!("Launched {} with model {}", display_name, model))
     }
 }
 
@@ -1545,6 +1632,7 @@ pub fn run() {
             // Vant Integrations & Aliases
             vant_list_integrations,
             vant_launch_integration,
+            open_external_url,
             vant_list_model_aliases,
             vant_set_model_alias,
             vant_remove_model_alias,

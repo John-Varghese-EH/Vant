@@ -459,6 +459,11 @@ export const vantListIntegrations = () =>
 export const vantLaunchIntegration = (id: string, model: string, configOnly: boolean = false) =>
   safeInvoke<string>('vant_launch_integration', { id, model, configOnly, config_only: configOnly });
 
+export const openExternalUrl = (url: string) =>
+  isTauri
+    ? safeInvoke<void>('open_external_url', { url })
+    : Promise.resolve(void window.open(url, '_blank'));
+
 export const vantListModelAliases = () =>
   safeInvoke<Record<string, string>>('vant_list_model_aliases');
 

@@ -4,7 +4,7 @@ import { Button } from './common/Button';
 import { Badge } from './common/Badge';
 import { IconBadge } from './common/IconBadge';
 import { useApiProxy } from '../hooks/useApiProxy';
-import { ensureServiceTunnelPort } from '../lib/tauri';
+import { ensureServiceTunnelPort, openExternalUrl } from '../lib/tauri';
 import { useToast } from './common/Toast';
 
 interface AgentShortcutsPanelProps {
@@ -112,7 +112,7 @@ export const AgentShortcutsPanel: React.FC<AgentShortcutsPanelProps> = ({
     try {
       const localPort = await ensureServiceTunnelPort(remotePort);
       const targetUrl = `http://127.0.0.1:${localPort}${path}`;
-      window.open(targetUrl, '_blank');
+      await openExternalUrl(targetUrl);
       toast.success(`Opening ${toolName}`, `Tunneled securely via 127.0.0.1:${localPort}`);
     } catch (err: any) {
       toast.error(

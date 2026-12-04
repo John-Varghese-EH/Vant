@@ -74,7 +74,7 @@ impl ApiProxyHandle {
 
         let app = Router::new()
             .route("/", any(proxy_handler_root))
-            .route("/*path", any(proxy_handler))
+            .route("/{*path}", any(proxy_handler))
             .layer(cors)
             .with_state(Arc::new(proxy_state));
 
@@ -145,7 +145,7 @@ impl ApiProxyHandle {
                 }),
             )
             .route(
-                "/*path",
+                "/{*path}",
                 any(move |Path(p): Path<String>, req: Request| {
                     let c = p2p_client.clone();
                     async move {
@@ -347,6 +347,20 @@ async fn handle_proxy_request(
     // Surface 3: Anthropic Messages API (/v1/messages)
     if path == "/v1/messages" && method == "POST" {
         return handle_anthropic_messages(state, req_headers.clone(), body_bytes).await;
+    }
+
+    // Claude Code token counting & telemetry endpoints
+    if path == "/v1/messages/count_tokens" && method == "POST" {
+        let est_tokens = (body_bytes.len() / 4).max(1);
+        return (
+            StatusCode::OK,
+            [("content-type", "application/json")],
+            serde_json::json!({ "input_tokens": est_tokens }).to_string(),
+        )
+            .into_response();
+    }
+    if path.starts_with("/api/event_logging") {
+        return (StatusCode::OK, [("content-type", "application/json")], "{}").into_response();
     }
 
     // Surface 2: OpenAI Responses API (/v1/responses)

@@ -9,6 +9,7 @@ import {
   getServiceLogs,
   getDockerStatus,
   detectGpuHardware,
+  openExternalUrl,
   ServiceRecipe,
   ServiceState,
   DockerStatus,
@@ -395,15 +396,14 @@ export const AppStoreCatalog: React.FC = () => {
                       <Icon name="terminal" size={14} />
                     </button>
                     {recipe.web_ui && isRunning && primaryPort && (
-                      <a
-                        href={`http://localhost:${primaryPort}${recipe.web_ui_path || ''}`}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => openExternalUrl(`http://localhost:${primaryPort}${recipe.web_ui_path || ''}`)}
                         title="Open Web Dashboard"
                         className="p-1.5 rounded-lg hover:bg-[var(--gc-border)] text-[var(--gc-text-muted)] hover:text-accent transition-colors cursor-pointer"
                       >
                         <Icon name="open_in_new" size={14} />
-                      </a>
+                      </button>
                     )}
                   </div>
 
