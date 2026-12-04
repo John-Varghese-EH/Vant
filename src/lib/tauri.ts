@@ -379,6 +379,7 @@ export const sendChatMessage = (
     system_prompt: options?.system_prompt,
     temperature: options?.temperature,
   });
+export const stopChatGeneration = () => safeInvoke<void>('stop_chat_generation');
 export const getConnectionStatus = () => safeInvoke<ConnectionStatus>('get_connection_status');
 export const getAvailableModels = () => safeInvoke<ModelInfo[]>('get_available_models');
 export const getRemoteModels = () => safeInvoke<string[]>('get_remote_models');

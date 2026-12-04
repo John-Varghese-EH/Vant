@@ -23,6 +23,9 @@ impl CliHandler {
             "launch" => {
                 Self::handle_launch(&args[2..]).await
             }
+            "claude" | "codex" | "opencode" | "cursor" | "aider" => {
+                Self::handle_launch(&args[1..]).await
+            }
             "pull" => {
                 Self::handle_pull(&args[2..]).await
             }

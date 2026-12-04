@@ -109,7 +109,7 @@ interface ClientTerminalProps {
 export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) => {
   const toast = useToast();
   const { status, disconnect } = useConnection();
-  const { messages, sendMessage, isStreaming, clearMessages } = useChat();
+  const { messages, sendMessage, stopGeneration, isStreaming, clearMessages } = useChat();
   const { status: proxyStatus, start: startProxy } = useApiProxy();
   const [inputVal, setInputVal] = useState('');
   const [remoteModels, setRemoteModels] = useState<string[]>([]);
@@ -833,16 +833,29 @@ export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) =
                         {copiedProxy && <Icon name="check" size={11} className="text-success" />}
                       </button>
 
-                      <Button 
-                        onClick={handleSend} 
-                        disabled={!inputVal.trim() || !isConnected || isStreaming}
-                        size="sm"
-                        variant="primary"
-                        className="rounded-full px-4 py-1.5 font-bold"
-                      >
-                        <Icon name="send" size={13} />
-                        <span>{isStreaming ? 'Streaming...' : 'Send'}</span>
-                      </Button>
+                      {isStreaming ? (
+                        <Button
+                          onClick={stopGeneration}
+                          size="sm"
+                          variant="danger"
+                          className="rounded-full px-4 py-1.5 font-bold"
+                          title="Stop running generation"
+                        >
+                          <Icon name="stop_circle" size={14} />
+                          <span>Stop</span>
+                        </Button>
+                      ) : (
+                        <Button 
+                          onClick={handleSend} 
+                          disabled={!inputVal.trim() || !isConnected}
+                          size="sm"
+                          variant="primary"
+                          className="rounded-full px-4 py-1.5 font-bold"
+                        >
+                          <Icon name="send" size={13} />
+                          <span>Send</span>
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>

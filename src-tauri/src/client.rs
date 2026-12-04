@@ -70,6 +70,7 @@ pub struct ClientConnection {
     last_peer_id: Option<String>,
     last_noise_priv: Option<[u8; 32]>,
     last_app_handle: Option<tauri::AppHandle>,
+    reconnect_cooldown_until: Option<tokio::time::Instant>,
 }
 
 impl ClientConnection {
@@ -83,6 +84,7 @@ impl ClientConnection {
             last_peer_id: None,
             last_noise_priv: None,
             last_app_handle: None,
+            reconnect_cooldown_until: None,
         }
     }
 
@@ -377,17 +379,31 @@ impl ClientConnection {
         self.last_address = None;
         self.last_port = None;
         self.last_noise_priv = None;
+        self.reconnect_cooldown_until = None;
         self.status = ConnectionStatus::Disconnected;
     }
 
-    async fn active_sender(&mut self) -> Result<mpsc::Sender<Vec<u8>>, ClientError> {
+    fn live_sender(&self) -> Result<mpsc::Sender<Vec<u8>>, ClientError> {
         if let Some(ref sender) = self.sender {
             if !sender.is_closed() {
                 return Ok(sender.clone());
             }
         }
+        Err(ClientError::NotConnected)
+    }
+
+    async fn active_sender(&mut self) -> Result<mpsc::Sender<Vec<u8>>, ClientError> {
+        if let Ok(sender) = self.live_sender() {
+            return Ok(sender);
+        }
         self.sender = None;
         self.status = ConnectionStatus::Disconnected;
+
+        if let Some(until) = self.reconnect_cooldown_until {
+            if tokio::time::Instant::now() < until {
+                return Err(ClientError::NotConnected);
+            }
+        }
 
         if let (Some(addr), Some(priv_key)) = (self.last_address.clone(), self.last_noise_priv) {
             let reconnect_url = if addr.contains("://") {
@@ -399,10 +415,16 @@ impl ClientConnection {
             };
             let app = self.last_app_handle.clone();
             log::info!("[Client] Channel closed; attempting transparent reconnect to {}", reconnect_url);
-            Box::pin(self.connect_url(priv_key, &reconnect_url, app)).await?;
-            if let Some(ref sender) = self.sender {
-                if !sender.is_closed() {
-                    return Ok(sender.clone());
+            match Box::pin(self.connect_url(priv_key, &reconnect_url, app)).await {
+                Ok(()) => {
+                    self.reconnect_cooldown_until = None;
+                    if let Ok(sender) = self.live_sender() {
+                        return Ok(sender);
+                    }
+                }
+                Err(e) => {
+                    self.reconnect_cooldown_until = Some(tokio::time::Instant::now() + Duration::from_secs(10));
+                    return Err(e);
                 }
             }
         }
@@ -410,7 +432,7 @@ impl ClientConnection {
     }
 
     pub async fn send_payload(&self, payload: &[u8]) -> Result<(), ClientError> {
-        let sender = self.sender.as_ref().ok_or(ClientError::NotConnected)?;
+        let sender = self.live_sender()?;
         sender
             .send(payload.to_vec())
             .await
@@ -480,7 +502,7 @@ impl ClientConnection {
     }
 
     pub async fn measure_latency(&mut self) -> Result<u32, ClientError> {
-        let sender = self.active_sender().await?;
+        let sender = self.live_sender()?;
         let (tx, mut rx) = mpsc::channel(1);
         self.routers.lock().await.insert("ping".to_string(), tx);
 
@@ -577,13 +599,16 @@ impl ClientConnection {
             "keep_alive": "30m"
         });
 
+        let mut options = serde_json::json!({
+            "repeat_penalty": 1.15
+        });
         if let Some(temp) = temperature {
-            if let Some(obj) = ollama_req.as_object_mut() {
-                obj.insert(
-                    "options".to_string(),
-                    serde_json::json!({ "temperature": temp }),
-                );
+            if let Some(opt_obj) = options.as_object_mut() {
+                opt_obj.insert("temperature".to_string(), serde_json::json!(temp));
             }
+        }
+        if let Some(obj) = ollama_req.as_object_mut() {
+            obj.insert("options".to_string(), options);
         }
 
         let req_id = uuid::Uuid::new_v4().to_string();
@@ -604,11 +629,26 @@ impl ClientConnection {
         Ok((req_id, rx, self.routers.clone()))
     }
 
+    pub async fn cancel_proxy_request(&self, req_id: &str) -> Result<(), ClientError> {
+        let sender = self.live_sender()?;
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "action": "http_proxy_cancel",
+            "req_id": req_id
+        }))
+        .map_err(|e| ClientError::Transport(e.to_string()))?;
+        sender
+            .send(payload)
+            .await
+            .map_err(|e| ClientError::Transport(e.to_string()))?;
+        Ok(())
+    }
+
     pub async fn stream_chat_chunks(
         req_id: &str,
         mut rx: mpsc::Receiver<serde_json::Value>,
         routers: Arc<Mutex<HashMap<String, mpsc::Sender<serde_json::Value>>>>,
         app: tauri::AppHandle,
+        mut cancel_rx: tokio::sync::oneshot::Receiver<()>,
     ) -> Result<(), ClientError> {
         use tauri::Emitter;
         let mut line_buffer = String::new();
@@ -616,7 +656,19 @@ impl ClientConnection {
         let mut http_error_status: Option<u16> = None;
         let mut saw_done = false;
 
-        while let Some(chunk) = rx.recv().await {
+        loop {
+            let chunk = tokio::select! {
+                _ = &mut cancel_rx => {
+                    log::info!("[Client] Chat generation cancelled by user for {}", req_id);
+                    break;
+                }
+                maybe_chunk = rx.recv() => {
+                    match maybe_chunk {
+                        Some(c) => c,
+                        None => break,
+                    }
+                }
+            };
             if let Ok(proxy_chunk) = serde_json::from_value::<HttpProxyResponseChunk>(chunk) {
                 if let Some(code) = proxy_chunk.status_code {
                     if code >= 400 {
@@ -738,7 +790,7 @@ impl ClientConnection {
     }
 
     pub async fn get_host_sys_stats(&mut self) -> Result<serde_json::Value, ClientError> {
-        let sender = self.active_sender().await?;
+        let sender = self.live_sender()?;
 
         let (tx, mut rx) = mpsc::channel(1);
         self.routers.lock().await.insert("sys_stats".to_string(), tx);

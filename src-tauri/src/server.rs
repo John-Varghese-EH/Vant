@@ -173,6 +173,8 @@ impl HostServer {
                                                 log::info!("Session established with {}", peer_id);
 
                                                 let (tx_out, mut rx_out) = tokio::sync::mpsc::channel::<Vec<u8>>(100);
+                                                let active_proxy_tasks: Arc<tokio::sync::Mutex<HashMap<String, tokio::task::AbortHandle>>> =
+                                                    Arc::new(tokio::sync::Mutex::new(HashMap::new()));
                                                 
                                                 // We need to allow multiple tasks to write to the session, 
                                                 // so we spawn a single loop for the session.
@@ -335,8 +337,21 @@ impl HostServer {
                                                                             continue;
                                                                         }
 
+                                                                        if action == "http_proxy_cancel" {
+                                                                            if let Some(req_id) = parsed.get("req_id").and_then(|v| v.as_str()) {
+                                                                                if let Some(handle) = active_proxy_tasks.lock().await.remove(req_id) {
+                                                                                    handle.abort();
+                                                                                    log::info!("[Server] Aborted active prompt/proxy task {}", req_id);
+                                                                                }
+                                                                            }
+                                                                            continue;
+                                                                        }
+
                                                                         if action == "http_proxy" {
                                                                             if let Ok(proxy_req) = serde_json::from_value::<HttpProxyRequest>(parsed) {
+                                                                                let req_id_key = proxy_req.req_id.clone();
+                                                                                let req_id_for_insert = proxy_req.req_id.clone();
+                                                                                let tasks_map = active_proxy_tasks.clone();
                                                                                 let tx_out_clone = tx_out.clone();
                                                                                 let owned_permit = admission_gate.acquire_owned().await.ok();
                                                                                 let is_prima_upstream = HOST_UPSTREAM_PRIMA.load(Ordering::Relaxed);
@@ -345,7 +360,7 @@ impl HostServer {
                                                                                     Some(p) if p != 11434 => p,
                                                                                     _ => configured_port,
                                                                                 };
-                                                                                tokio::spawn(async move {
+                                                                                let join_handle = tokio::spawn(async move {
                                                                                     let _held_permit = owned_permit;
                                                                                     let req_path = proxy_req.path.as_str();
 
@@ -480,7 +495,9 @@ impl HostServer {
                                                                                             }
                                                                                         }
                                                                                     }
+                                                                                    tasks_map.lock().await.remove(&req_id_key);
                                                                                 });
+                                                                                active_proxy_tasks.lock().await.insert(req_id_for_insert, join_handle.abort_handle());
                                                                             }
                                                                         }
                                                                     }
@@ -489,6 +506,9 @@ impl HostServer {
                                                             }
                                                         }
                                                     }
+                                                }
+                                                for (_, handle) in active_proxy_tasks.lock().await.drain() {
+                                                    handle.abort();
                                                 }
                                                 sessions.lock().await.remove(&peer_id);
                                                 let _ = app_handle.emit("sessions-changed", ());

@@ -59,6 +59,7 @@ pub struct AppState {
     pub orchestrator: Arc<crate::orchestrator::Orchestrator>,
     pub active_tunnel_url: Arc<Mutex<Option<String>>>,
     pub prima_manager: Arc<Mutex<crate::prima::PrimaManager>>,
+    pub active_chat_cancel: Arc<Mutex<Option<(String, tokio::sync::oneshot::Sender<()>)>>>,
 }
 
 // -- Discovery commands --
@@ -821,10 +822,39 @@ async fn send_chat_message(
             .map_err(|e| format!("{}", e))?
     };
 
+    if let Some((prev_id, prev_tx)) = state.active_chat_cancel.lock().await.take() {
+        let _ = prev_tx.send(());
+        if let Ok(client) = state.client.try_lock() {
+            let _ = client.cancel_proxy_request(&prev_id).await;
+        }
+    }
+
+    let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
+    *state.active_chat_cancel.lock().await = Some((req_id.clone(), cancel_tx));
+
     // Stream without holding state.client locked so telemetry and status polls stay responsive
-    ClientConnection::stream_chat_chunks(&req_id, rx, routers, app)
+    let res = ClientConnection::stream_chat_chunks(&req_id, rx, routers, app, cancel_rx)
         .await
-        .map_err(|e| format!("{}", e))
+        .map_err(|e| format!("{}", e));
+
+    let mut guard = state.active_chat_cancel.lock().await;
+    if guard.as_ref().is_some_and(|(id, _)| id == &req_id) {
+        *guard = None;
+    }
+    res
+}
+
+#[tauri::command]
+async fn stop_chat_generation(
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    if let Some((req_id, cancel_tx)) = state.active_chat_cancel.lock().await.take() {
+        let _ = cancel_tx.send(());
+        if let Ok(client) = state.client.try_lock() {
+            let _ = client.cancel_proxy_request(&req_id).await;
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -842,18 +872,14 @@ async fn get_remote_models(
 async fn get_host_sys_stats(
     state: tauri::State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let is_connected = {
-        let client = state.client.lock().await;
-        matches!(client.status(), ConnectionStatus::Connected { .. })
-    };
-
-    if is_connected {
-        let mut client = state.client.lock().await;
-        if let Ok(mut stats) = client.get_host_sys_stats().await {
-            if let Some(obj) = stats.as_object_mut() {
-                obj.insert("is_remote".to_string(), serde_json::json!(true));
+    if let Ok(mut client) = state.client.try_lock() {
+        if matches!(client.status(), ConnectionStatus::Connected { .. }) {
+            if let Ok(mut stats) = client.get_host_sys_stats().await {
+                if let Some(obj) = stats.as_object_mut() {
+                    obj.insert("is_remote".to_string(), serde_json::json!(true));
+                }
+                return Ok(stats);
             }
-            return Ok(stats);
         }
     }
 
@@ -865,8 +891,10 @@ async fn get_host_sys_stats(
 async fn get_connection_status(
     state: tauri::State<'_, AppState>,
 ) -> Result<ConnectionStatus, String> {
-    let client = state.client.lock().await;
-    Ok(client.status())
+    match state.client.try_lock() {
+        Ok(client) => Ok(client.status()),
+        Err(_) => Ok(ConnectionStatus::Connecting),
+    }
 }
 
 #[tauri::command]
@@ -1364,6 +1392,7 @@ pub fn run() {
                 orchestrator: Arc::new(crate::orchestrator::Orchestrator::new(data_dir.clone())),
                 active_tunnel_url: Arc::new(Mutex::new(None)),
                 prima_manager: Arc::new(Mutex::new(crate::prima::PrimaManager::new())),
+                active_chat_cancel: Arc::new(Mutex::new(None)),
             };
             app.manage(state);
 
@@ -1475,6 +1504,7 @@ pub fn run() {
             connect_to_url,
             disconnect_from_host,
             send_chat_message,
+            stop_chat_generation,
             get_connection_status,
             get_available_models,
             get_remote_models,

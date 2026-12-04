@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { sendChatMessage, ChatChunk, ChatMessage, safeListen } from '../lib/tauri';
+import { sendChatMessage, stopChatGeneration, ChatChunk, ChatMessage, safeListen } from '../lib/tauri';
 
 export interface LocalChatMessage {
   id: string;
@@ -142,10 +142,32 @@ export function useChat() {
     []
   );
 
+  const stopGeneration = useCallback(async () => {
+    try {
+      await stopChatGeneration();
+    } catch (err) {
+      console.error('Failed to stop generation:', err);
+    } finally {
+      setMessages((prev) => {
+        const lastMsg = prev[prev.length - 1];
+        if (lastMsg && lastMsg.id === 'current-stream') {
+          const updated = [...prev];
+          updated[updated.length - 1] = {
+            ...lastMsg,
+            id: `assistant-${Date.now()}`,
+          };
+          return updated;
+        }
+        return prev;
+      });
+      setIsStreaming(false);
+    }
+  }, []);
+
   const clearMessages = useCallback(() => {
     setMessages([]);
     setIsStreaming(false);
   }, []);
 
-  return { messages, sendMessage, isStreaming, clearMessages };
+  return { messages, sendMessage, stopGeneration, isStreaming, clearMessages };
 }
