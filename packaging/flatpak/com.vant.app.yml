@@ -1,0 +1,29 @@
+app-id: com.vant.app
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+command: vant
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=xdg-config/vant:create
+  - --filesystem=xdg-data/vant:create
+  - --talk-name=org.freedesktop.portal.Desktop
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+modules:
+  - name: vant
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 dist/flatpak-bin/vant /app/bin/vant
+      - install -Dm644 packaging/linux/com.vant.app.desktop /app/share/applications/com.vant.app.desktop
+      - install -Dm644 packaging/linux/com.vant.app.metainfo.xml /app/share/metainfo/com.vant.app.metainfo.xml
+      - install -Dm644 src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/com.vant.app.png
+      - install -Dm644 src-tauri/icons/128x128@2x.png /app/share/icons/hicolor/256x256/apps/com.vant.app.png
+      - install -Dm644 src-tauri/icons/icon.png /app/share/icons/hicolor/512x512/apps/com.vant.app.png
+    sources:
+      - type: dir
+        path: ../../

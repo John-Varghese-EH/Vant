@@ -1,0 +1,27 @@
+pkgbase = vant
+	pkgdesc = Encrypted P2P Distributed GPU & AI Compute Mesh
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/John-Varghese-EH/Vant
+	arch = x86_64
+	arch = aarch64
+	license = GPL-3.0-or-later
+	makedepends = rust
+	makedepends = cargo
+	makedepends = nodejs
+	makedepends = npm
+	makedepends = pkgconf
+	depends = webkit2gtk-4.1
+	depends = gtk3
+	depends = libappindicator-gtk3
+	depends = librsvg
+	depends = dbus
+	depends = hicolor-icon-theme
+	optdepends = ollama: local LLM inference engine
+	optdepends = cloudflared: ephemeral Cloudflare Quick Tunnels
+	optdepends = docker: one-click App Store AI services
+	options = !lto
+	source = vant-0.1.0.tar.gz::https://github.com/John-Varghese-EH/Vant/archive/refs/tags/v0.1.0.tar.gz
+	sha256sums = SKIP
+
+pkgname = vant

@@ -1,33 +1,79 @@
-name: Release GhostCompute
+name: Release Vant
 
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
 
 permissions:
   contents: write
 
 jobs:
+  preflight:
+    name: Preflight Gate (TypeScript & Rust)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Frontend Type-Check & Build
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run build
+
+      - name: Install Linux Build Deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
+
+      - name: Install Rust Stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cargo Check
+        working-directory: src-tauri
+        run: cargo check --all-targets
+
   build:
-    name: Build on ${{ matrix.os }} for ${{ matrix.target }}
+    name: Build (${{ matrix.target }})
+    needs: preflight
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-latest
+            target: universal-apple-darwin
+            label: macos-universal
+          - os: macos-latest
             target: aarch64-apple-darwin
+            label: macos-arm64
           - os: macos-latest
             target: x86_64-apple-darwin
+            label: macos-x64
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            label: linux-x64
           - os: ubuntu-22.04
             target: aarch64-unknown-linux-gnu
+            label: linux-arm64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            label: windows-x64
           - os: windows-latest
             target: aarch64-pc-windows-msvc
+            label: windows-arm64
 
     steps:
       - uses: actions/checkout@v4
@@ -36,14 +82,28 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: 'npm'
 
       - name: Install Frontend Dependencies
         run: npm ci
 
-      - name: Install Rust Stable
+      - name: Install Rust Stable (Single Target)
+        if: matrix.target != 'universal-apple-darwin'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+
+      - name: Install Rust Stable (macOS Universal Targets)
+        if: matrix.target == 'universal-apple-darwin'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Rust Cargo Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
 
       - name: Install Linux x86_64 Dependencies
         if: matrix.target == 'x86_64-unknown-linux-gnu'
@@ -70,7 +130,7 @@ jobs:
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy-backports main restricted universe multiverse
           INNER_EOF
           sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross
+          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross patchelf
           sudo apt-get install -y libgtk-3-dev:arm64 libwebkit2gtk-4.1-dev:arm64 libappindicator3-dev:arm64 librsvg2-dev:arm64
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
           echo "CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
@@ -78,46 +138,459 @@ jobs:
           echo "PKG_CONFIG_ALLOW_CROSS=1" >> $GITHUB_ENV
           echo "PKG_CONFIG_SYSROOT_DIR=/" >> $GITHUB_ENV
           echo "PKG_CONFIG_PATH=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig" >> $GITHUB_ENV
+          echo "NO_STRIP=true" >> $GITHUB_ENV
 
-      - name: Build Tauri App
-        uses: tauri-apps/tauri-action@v0
+      - name: Build Tauri Bundles (Cross ARM64 Linux)
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        run: npx tauri build --target ${{ matrix.target }} --bundles deb,rpm
+
+      - name: Build Tauri Bundles
+        if: matrix.target != 'aarch64-unknown-linux-gnu'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: npx tauri build --target ${{ matrix.target }}
+
+      - name: Collect Release Artifacts (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p release-artifacts
+          find "src-tauri/target/${{ matrix.target }}/release/bundle" -type f \( \
+            -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.app.tar.gz' \
+          \) -exec cp {} release-artifacts/ \; || true
+
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            TAG="${{ github.ref_name }}"
+            if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+            VER="${TAG#v}"
+            PORTABLE_DIR="vant-${VER}-${{ matrix.label }}"
+            mkdir -p "$PORTABLE_DIR"
+            cp "src-tauri/target/${{ matrix.target }}/release/vant" "$PORTABLE_DIR/vant"
+            cp packaging/linux/com.vant.app.desktop "$PORTABLE_DIR/"
+            cp packaging/linux/com.vant.app.metainfo.xml "$PORTABLE_DIR/"
+            cp src-tauri/icons/icon.png "$PORTABLE_DIR/com.vant.app.png"
+            tar -czf "release-artifacts/vant-${VER}-${{ matrix.label }}-portable.tar.gz" "$PORTABLE_DIR"
+          fi
+          ls -lh release-artifacts/
+
+      - name: Collect Release Artifacts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
+          Get-ChildItem -Path "src-tauri/target/${{ matrix.target }}/release/bundle" -Recurse -Include *.msi,*.exe | Copy-Item -Destination release-artifacts/
+          Get-ChildItem release-artifacts/
+
+      - name: Upload Matrix Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.label }}
+          path: release-artifacts/*
+          if-no-files-found: error
+
+      - name: Upload Raw Linux x86_64 Binary for Flatpak
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vant-linux-x86_64-bin
+          path: src-tauri/target/x86_64-unknown-linux-gnu/release/vant
+          if-no-files-found: error
+
+  flatpak:
+    name: Build Flatpak (.flatpak)
+    needs: build
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Linux x86_64 Binary
+        uses: actions/download-artifact@v4
+        with:
+          name: vant-linux-x86_64-bin
+          path: dist/flatpak-bin
+
+      - name: Make Binary Executable
+        run: chmod +x dist/flatpak-bin/vant
+
+      - name: Install Flatpak Tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder appstream
+
+      - name: Build Flatpak Bundle
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          VER="${TAG#v}"
+          mkdir -p release-artifacts
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build-dir packaging/flatpak/com.vant.app.yml
+          flatpak build-bundle repo "release-artifacts/Vant-${VER}-x86_64.flatpak" com.vant.app
+
+      - name: Upload Flatpak Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-flatpak
+          path: release-artifacts/*.flatpak
+          if-no-files-found: error
+
+  snap:
+    name: Build & Publish Snap (.snap)
+    needs: build
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update Snap Version
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          VER="${TAG#v}"
+          sed -i "s/^version:.*/version: '${VER}'/" snap/snapcraft.yaml
+
+      - name: Build Snap
+        id: build_snap
+        uses: snapcore/action-build@v1
+
+      - name: Upload Snap Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-snap
+          path: ${{ steps.build_snap.outputs.snap }}
+
+      - name: Publish to Snap Store
+        if: env.SNAPCRAFT_STORE_CREDENTIALS != ''
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.build_snap.outputs.snap }}
+          release: stable
+
+  release:
+    name: Create Unified GitHub Release
+    needs: [build, flatpak, snap]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve Release Tag
+        id: meta
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Download All Built Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded-artifacts
+
+      - name: Flatten Assets & Generate SHA256SUMS.txt
+        run: |
+          mkdir -p release-assets
+          find downloaded-artifacts -type f \( \
+            -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.flatpak' \
+            -o -name '*.snap' -o -name '*.dmg' -o -name '*.app.tar.gz' \
+            -o -name '*.msi' -o -name '*.exe' -o -name '*.tar.gz' \
+          \) -exec cp {} release-assets/ \;
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload Checksums Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-checksums
+          path: release-assets/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: '🚀 GhostCompute ${{ github.ref_name }} - Enterprise AI Gateway'
-          releaseBody: |
-            ## 🚀 GhostCompute ${{ github.ref_name }} is here!
-            
-            GhostCompute empowers you to seamlessly transform any high-performance compute node into a centralized AI server, giving your lightweight laptops zero-latency access to heavy models from anywhere in the world.
-            
-            ### ✨ Highlights in this Release
-            - **Peer-to-Peer WebRTC Tunneling**: Unmatched security and NAT traversal without exposing public IP addresses.
-            - **Client-Side AI Gateway**: Transparently aggregate your local Ollama models with Cloud APIs (Gemini, Groq).
-            - **Resilient Cloud Fallback**: If your Host disconnects, your IDE seamlessly falls back to Cloud models without dropping a single completion.
-            - **OpenAI Compatible Endpoint**: Out-of-the-box compatibility with Cursor, Claude Code, Cline, and any other tool expecting an OpenAI endpoint!
-            
-            ### 📦 Downloads
-            Expand the **Assets** section below to download the latest GhostCompute executable for your operating system (Windows, macOS, or Linux). We provide optimized native binaries for both x86_64 and ARM64 architectures!
-            
-            > **Note:** For installation instructions and configuration details, please see the [Documentation](https://github.com/${{ github.repository }}/tree/main/docs).
-          releaseDraft: true
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "Vant ${{ steps.meta.outputs.tag }} - Distributed GPU & AI Compute Mesh"
+          generate_release_notes: true
+          draft: false
           prerelease: false
-          args: --target ${{ matrix.target }}
+          files: release-assets/*
+          body: |
+            ## Vant ${{ steps.meta.outputs.tag }}
 
-  checksum:
-    name: Generate Checksums
-    needs: build
-    runs-on: ubuntu-latest
+            **Vant** turns any GPU workstation, gaming laptop, or multi-node LAN cluster into a private, encrypted AI compute server accessible from lightweight laptops anywhere in the world.
+
+            ### Highlights
+            - **Universal & Native Binaries**: macOS Universal `.dmg` (Apple Silicon + Intel), Linux `.AppImage` / `.flatpak` / `.snap` / `.deb` / `.rpm` / portable `.tar.gz` (`x86_64` & `arm64`), and Windows `.msi` / `.exe` (`x64` & `arm64`).
+            - **Encrypted Noise-XX & Cloudflare Quick Tunnels**: Pair over local Wi-Fi (mDNS) or from anywhere via ephemeral HTTPS tunnels with QR code and invite links.
+            - **Distributed LAN Cluster (`prima.cpp`)**: Pool VRAM and RAM across multiple LAN devices to run 30B to 70B+ GGUF models.
+            - **Multi-Protocol Local Proxy (`127.0.0.1:11434`)**: Drop-in compatibility for Ollama, OpenAI, and Anthropic Messages APIs (Claude Code, Cursor, Codex CLI, OpenCode).
+
+            ---
+
+            ### Installation
+
+            #### Arch Linux (AUR)
+            ```bash
+            yay -S vant
+            # or
+            paru -S vant
+            ```
+
+            #### Ubuntu / Debian / Pop!_OS / Mint
+            ```bash
+            sudo apt install ./Vant_${{ steps.meta.outputs.ver }}_amd64.deb
+            ```
+
+            #### Flatpak (Universal Linux)
+            ```bash
+            flatpak install --user Vant-${{ steps.meta.outputs.ver }}-x86_64.flatpak
+            flatpak run com.vant.app
+            ```
+
+            #### Universal Linux AppImage
+            ```bash
+            chmod +x Vant_${{ steps.meta.outputs.ver }}_amd64.AppImage
+            ./Vant_${{ steps.meta.outputs.ver }}_amd64.AppImage
+            ```
+
+            #### Snap (Ubuntu / Snap Store)
+            ```bash
+            sudo snap install vant
+            ```
+
+            #### macOS (Homebrew & Universal DMG)
+            ```bash
+            brew tap John-Varghese-EH/vant
+            brew install --cask vant
+            ```
+            Or download `Vant_${{ steps.meta.outputs.ver }}_universal.dmg` and drag **Vant.app** to Applications.
+
+            #### Windows (Winget, Scoop & Installer)
+            ```powershell
+            winget install JohnVarghese.Vant
+            # or via Scoop
+            scoop bucket add vant https://github.com/John-Varghese-EH/scoop-vant
+            scoop install vant
+            ```
+            Or download `Vant_${{ steps.meta.outputs.ver }}_x64-setup.exe` / `.msi` (`x64` / `arm64`).
+
+            ---
+
+            Built by **John Varghese (J0X)** | [GitHub](https://github.com/John-Varghese-EH) | [LinkedIn](https://www.linkedin.com/in/John--Varghese/)
+
+  publish-aur:
+    name: Publish to Arch User Repository (AUR)
+    needs: release
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    env:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
     steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-      - name: Generate SHA256 checksums
+      - uses: actions/checkout@v4
+
+      - name: Sync PKGBUILD & .SRCINFO to AUR
         run: |
-          find . -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.tar.gz' \) -exec sha256sum {} \; > checksums.sha256
-          cat checksums.sha256
-      - name: Upload checksums
+          if [ -z "${AUR_SSH_PRIVATE_KEY:-}" ]; then
+            echo "::notice::AUR_SSH_PRIVATE_KEY secret is not set; skipping AUR publish."
+            exit 0
+          fi
+
+          if ! echo "$AUR_SSH_PRIVATE_KEY" | grep -q "PRIVATE KEY"; then
+            echo "::warning::AUR_SSH_PRIVATE_KEY does not appear to be an OpenSSH private key."
+            exit 0
+          fi
+
+          TAG="${{ github.ref_name }}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          VERSION="${TAG#v}"
+
+          ./packaging/aur/update-aur.sh "$TAG"
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/aur_key
+          chmod 600 ~/.ssh/aur_key
+          trap 'rm -f ~/.ssh/aur_key' EXIT
+
+          ssh-keyscan -H -t ed25519,ecdsa,rsa aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null || true
+          cat << 'EOF' > ~/.ssh/config
+          Host aur.archlinux.org
+              HostName aur.archlinux.org
+              User aur
+              IdentityFile ~/.ssh/aur_key
+              IdentitiesOnly yes
+              StrictHostKeyChecking accept-new
+          EOF
+          chmod 600 ~/.ssh/config
+
+          rm -rf /tmp/aur
+          if git clone ssh://aur@aur.archlinux.org/vant.git /tmp/aur; then
+            echo "Cloned existing AUR repository."
+          else
+            mkdir -p /tmp/aur
+            git -C /tmp/aur init
+            git -C /tmp/aur remote add origin ssh://aur@aur.archlinux.org/vant.git
+          fi
+
+          cp PKGBUILD .SRCINFO /tmp/aur/
+          cd /tmp/aur
+          git config user.name "John Varghese (J0X)"
+          git config user.email "johnvarghese.work@gmail.com"
+          git add PKGBUILD .SRCINFO
+          git commit -m "Update vant to ${TAG}" || echo "No changes to commit"
+          git branch -M master
+          git push origin master || echo "::warning::AUR push failed; verify AUR package registration and SSH key."
+
+  publish-winget:
+    name: Publish to Windows Package Manager (Winget)
+    needs: release
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    env:
+      WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+    steps:
+      - name: Check Winget Token
+        id: check
+        run: |
+          if [ -z "${WINGET_GITHUB_TOKEN:-}" ]; then
+            echo "::notice::WINGET_GITHUB_TOKEN secret is not set; skipping Winget PR submission."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Submit PR to microsoft/winget-pkgs
+        if: steps.check.outputs.skip == 'false'
+        uses: vedantmgoyal9/winget-releaser@main
+        with:
+          identifier: JohnVarghese.Vant
+          installers-regex: '\.(exe|msi)$'
+          token: ${{ secrets.WINGET_GITHUB_TOKEN }}
+
+  publish-taps:
+    name: Update Homebrew, Scoop & Winget Manifests
+    needs: release
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    env:
+      TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Release Checksums
+        uses: actions/download-artifact@v4
+        with:
+          name: release-checksums
+          path: checksums
+
+      - name: Update Homebrew, Scoop & Winget Manifests
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          VER="${TAG#v}"
+          python3 - "$VER" "checksums/SHA256SUMS.txt" << 'PYEOF'
+          import json, re, sys
+          ver, sums_path = sys.argv[1], sys.argv[2]
+          sums = {}
+          with open(sums_path, "r", encoding="utf-8") as f:
+              for line in f:
+                  parts = line.strip().split()
+                  if len(parts) >= 2:
+                      sums[parts[1].lstrip("*")] = parts[0]
+
+          def find_sha(pattern):
+              for k, v in sums.items():
+                  if re.search(pattern, k):
+                      return v
+              return None
+
+          dmg_sha = find_sha(r"universal\.dmg$")
+          x64_exe_sha = find_sha(r"x64-setup\.exe$")
+          arm64_exe_sha = find_sha(r"arm64-setup\.exe$")
+
+          with open("packaging/homebrew/vant.rb", "r", encoding="utf-8") as f:
+              hb = f.read()
+          hb = re.sub(r'version ".*"', f'version "{ver}"', hb)
+          if dmg_sha:
+              hb = re.sub(r'sha256 .*', f'sha256 "{dmg_sha}"', hb)
+          with open("packaging/homebrew/vant.rb", "w", encoding="utf-8") as f:
+              f.write(hb)
+
+          with open("packaging/scoop/vant.json", "r", encoding="utf-8") as f:
+              sc = json.load(f)
+          sc["version"] = ver
+          sc["architecture"]["64bit"]["url"] = f"https://github.com/John-Varghese-EH/Vant/releases/download/v{ver}/Vant_{ver}_x64-setup.exe#/dl.7z"
+          sc["architecture"]["arm64"]["url"] = f"https://github.com/John-Varghese-EH/Vant/releases/download/v{ver}/Vant_{ver}_arm64-setup.exe#/dl.7z"
+          if x64_exe_sha:
+              sc["architecture"]["64bit"]["hash"] = x64_exe_sha
+          if arm64_exe_sha:
+              sc["architecture"]["arm64"]["hash"] = arm64_exe_sha
+          with open("packaging/scoop/vant.json", "w", encoding="utf-8") as f:
+              json.dump(sc, f, indent=2)
+              f.write("\n")
+
+          with open("packaging/winget/JohnVarghese.Vant.yaml", "r", encoding="utf-8") as f:
+              wv = f.read()
+          wv = re.sub(r"^PackageVersion: .*", f"PackageVersion: {ver}", wv, flags=re.M)
+          with open("packaging/winget/JohnVarghese.Vant.yaml", "w", encoding="utf-8") as f:
+              f.write(wv)
+
+          with open("packaging/winget/JohnVarghese.Vant.installer.yaml", "r", encoding="utf-8") as f:
+              wi = f.read()
+          wi = re.sub(r"^PackageVersion: .*", f"PackageVersion: {ver}", wi, flags=re.M)
+          wi = re.sub(r"releases/download/v[^/]+/Vant_[^_]+_x64-setup\.exe", f"releases/download/v{ver}/Vant_{ver}_x64-setup.exe", wi)
+          wi = re.sub(r"releases/download/v[^/]+/Vant_[^_]+_arm64-setup\.exe", f"releases/download/v{ver}/Vant_{ver}_arm64-setup.exe", wi)
+          if x64_exe_sha:
+              wi = re.sub(r"(x64-setup\.exe\n\s+InstallerSha256:\s*)[0-9a-fA-F]+", rf"\g<1>{x64_exe_sha}", wi)
+          if arm64_exe_sha:
+              wi = re.sub(r"(arm64-setup\.exe\n\s+InstallerSha256:\s*)[0-9a-fA-F]+", rf"\g<1>{arm64_exe_sha}", wi)
+          with open("packaging/winget/JohnVarghese.Vant.installer.yaml", "w", encoding="utf-8") as f:
+              f.write(wi)
+          PYEOF
+
+      - name: Upload Updated Store Manifests
         uses: actions/upload-artifact@v4
         with:
-          name: checksums
-          path: checksums.sha256
+          name: store-manifests
+          path: |
+            packaging/homebrew/vant.rb
+            packaging/scoop/vant.json
+            packaging/winget/*.yaml
+
+      - name: Push to Homebrew Tap & Scoop Bucket
+        if: env.TAP_GITHUB_TOKEN != ''
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+
+          if git clone "https://x-access-token:${TAP_GITHUB_TOKEN}@github.com/John-Varghese-EH/homebrew-vant.git" /tmp/homebrew-vant 2>/dev/null; then
+            mkdir -p /tmp/homebrew-vant/Casks
+            cp packaging/homebrew/vant.rb /tmp/homebrew-vant/Casks/vant.rb
+            cd /tmp/homebrew-vant
+            git config user.name "John Varghese (J0X)"
+            git config user.email "johnvarghese.work@gmail.com"
+            git add Casks/vant.rb
+            git commit -m "Update vant cask to ${TAG}" || true
+            git push || echo "::warning::homebrew-vant push failed."
+          else
+            echo "::notice::John-Varghese-EH/homebrew-vant repo not found or inaccessible; skipping."
+          fi
+
+          if git clone "https://x-access-token:${TAP_GITHUB_TOKEN}@github.com/John-Varghese-EH/scoop-vant.git" /tmp/scoop-vant 2>/dev/null; then
+            mkdir -p /tmp/scoop-vant/bucket
+            cp packaging/scoop/vant.json /tmp/scoop-vant/bucket/vant.json
+            cd /tmp/scoop-vant
+            git config user.name "John Varghese (J0X)"
+            git config user.email "johnvarghese.work@gmail.com"
+            git add bucket/vant.json
+            git commit -m "Update vant scoop manifest to ${TAG}" || true
+            git push || echo "::warning::scoop-vant push failed."
+          else
+            echo "::notice::John-Varghese-EH/scoop-vant repo not found or inaccessible; skipping."
+          fi
+

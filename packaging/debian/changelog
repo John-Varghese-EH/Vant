@@ -1,0 +1,5 @@
+vant (0.1.0-1) noble; urgency=medium
+
+  * Initial Vant release with Noise-XX tunneling, Cloudflare Quick Tunnel QR pairing, prima.cpp LAN cluster, and Anthropic/OpenAI/Ollama multi-protocol proxy.
+
+ -- John Varghese (J0X) <johnvarghese.work@gmail.com>  Fri, 04 Dec 2026 22:00:00 +0530

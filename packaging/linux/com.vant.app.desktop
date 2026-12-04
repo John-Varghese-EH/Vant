@@ -1,0 +1,13 @@
+[Desktop Entry]
+Name=Vant
+Comment=Encrypted P2P Distributed GPU & AI Compute Mesh
+GenericName=AI Compute Mesh
+Exec=vant %U
+Icon=com.vant.app
+Terminal=false
+Type=Application
+Categories=Development;
+Keywords=AI;LLM;Ollama;GPU;Tunnel;Claude;Cluster;
+StartupNotify=true
+StartupWMClass=vant
+X-GNOME-UsesNotifications=true

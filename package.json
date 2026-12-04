@@ -5,7 +5,7 @@
   "type": "module",
   "author": "John Varghese (J0X) <https://github.com/John-Varghese-EH | LinkedIn: /in/John--Varghese/>",
   "description": "Vant - Apple-grade P2P Distributed GPU & AI Compute Mesh",
-  "homepage": "https://github.com/John-Varghese-EH/GhostCompute",
+  "homepage": "https://github.com/John-Varghese-EH/Vant",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",

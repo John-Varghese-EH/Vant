@@ -1,0 +1,20 @@
+#!/usr/bin/make -f
+export DH_VERBOSE = 1
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	npm ci --no-audit --no-fund
+	npm run build
+	cargo build --manifest-path src-tauri/Cargo.toml --release --locked
+
+override_dh_auto_install:
+	install -Dm755 src-tauri/target/release/vant debian/vant/usr/bin/vant
+	install -Dm644 packaging/linux/com.vant.app.desktop debian/vant/usr/share/applications/com.vant.app.desktop
+	install -Dm644 packaging/linux/com.vant.app.metainfo.xml debian/vant/usr/share/metainfo/com.vant.app.metainfo.xml
+	install -Dm644 src-tauri/icons/128x128.png debian/vant/usr/share/icons/hicolor/128x128/apps/com.vant.app.png
+	install -Dm644 src-tauri/icons/icon.png debian/vant/usr/share/icons/hicolor/512x512/apps/com.vant.app.png
+
+override_dh_auto_test:
+	true

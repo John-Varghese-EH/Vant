@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.vant.app</id>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Vant</name>
+  <summary>Encrypted P2P Distributed GPU and AI Compute Mesh</summary>
+
+  <description>
+    <p>
+      Vant turns any GPU workstation, gaming laptop, or multi-node LAN cluster into a private,
+      encrypted AI compute server accessible from lightweight laptops anywhere in the world.
+    </p>
+    <p>
+      Key capabilities include end-to-end encrypted Noise-XX and Cloudflare Quick Tunneling,
+      a drop-in local proxy (127.0.0.1:11434) compatible with Ollama, OpenAI, and Anthropic
+      Messages APIs (Claude Code, Cursor, Codex CLI, OpenCode), and distributed LAN model
+      sharding via prima.cpp.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">com.vant.app.desktop</launchable>
+
+  <url type="homepage">https://github.com/John-Varghese-EH/Vant</url>
+  <url type="bugtracker">https://github.com/John-Varghese-EH/Vant/issues</url>
+  <url type="vcs-browser">https://github.com/John-Varghese-EH/Vant</url>
+
+  <developer id="io.github.john-varghese-eh">
+    <name>John Varghese (J0X)</name>
+  </developer>
+
+  <provides>
+    <binary>vant</binary>
+  </provides>
+
+  <categories>
+    <category>Development</category>
+    <category>Utility</category>
+    <category>Network</category>
+  </categories>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Vant Host Console Overview with Quick Connect, Tunnel Hub, and Telemetry</caption>
+      <image>https://raw.githubusercontent.com/John-Varghese-EH/Vant/main/docs/screenshots/vant-ui.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Vant Distributed LAN Cluster (prima.cpp)</caption>
+      <image>https://raw.githubusercontent.com/John-Varghese-EH/Vant/main/docs/screenshots/vant-cluster.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Vant Local Runtime and Coding Agent Integrations</caption>
+      <image>https://raw.githubusercontent.com/John-Varghese-EH/Vant/main/docs/screenshots/vant-integrations.png</image>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-04">
+      <description>
+        <p>Initial Vant release featuring Noise-XX encrypted tunneling, Cloudflare Quick Tunnel QR pairing, prima.cpp LAN cluster orchestration, and Anthropic/OpenAI/Ollama multi-protocol proxy.</p>
+      </description>
+    </release>
+  </releases>
+
+  <content_rating type="oars-1.1" />
+</component>

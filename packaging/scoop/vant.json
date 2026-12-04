@@ -1,0 +1,43 @@
+{
+  "version": "0.1.0",
+  "description": "Encrypted P2P Distributed GPU and AI Compute Mesh by John Varghese (J0X)",
+  "homepage": "https://github.com/John-Varghese-EH/Vant",
+  "license": "GPL-3.0-or-later",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/John-Varghese-EH/Vant/releases/download/v0.1.0/Vant_0.1.0_x64-setup.exe#/dl.7z",
+      "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "arm64": {
+      "url": "https://github.com/John-Varghese-EH/Vant/releases/download/v0.1.0/Vant_0.1.0_arm64-setup.exe#/dl.7z",
+      "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "pre_install": "Remove-Item \"$dir\\`$PLUGINSDIR\", \"$dir\\Uninstall*\" -Force -Recurse -ErrorAction SilentlyContinue",
+  "bin": "vant.exe",
+  "shortcuts": [
+    [
+      "vant.exe",
+      "Vant"
+    ]
+  ],
+  "checkver": {
+    "github": "https://github.com/John-Varghese-EH/Vant"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/John-Varghese-EH/Vant/releases/download/v$version/Vant_$version_x64-setup.exe#/dl.7z",
+        "hash": {
+          "url": "$baseurl/SHA256SUMS.txt"
+        }
+      },
+      "arm64": {
+        "url": "https://github.com/John-Varghese-EH/Vant/releases/download/v$version/Vant_$version_arm64-setup.exe#/dl.7z",
+        "hash": {
+          "url": "$baseurl/SHA256SUMS.txt"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: JohnVarghese.Vant
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: John Varghese (J0X)
+PublisherUrl: https://github.com/John-Varghese-EH
+PublisherSupportUrl: https://github.com/John-Varghese-EH/Vant/issues
+Author: John Varghese (J0X)
+PackageName: Vant
+PackageUrl: https://github.com/John-Varghese-EH/Vant
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/John-Varghese-EH/Vant/blob/main/LICENSE
+ShortDescription: Encrypted P2P Distributed GPU and AI Compute Mesh
+Description: >-
+  Vant turns any GPU workstation, gaming laptop, or multi-node LAN cluster
+  into a private, encrypted AI compute server accessible from lightweight
+  laptops anywhere in the world. Features Noise-XX and Cloudflare Quick
+  Tunneling, a drop-in local proxy (127.0.0.1:11434) compatible with Ollama,
+  OpenAI, and Anthropic Messages APIs (Claude Code, Cursor, Codex CLI,
+  OpenCode), and distributed LAN model sharding via prima.cpp.
+Moniker: vant
+Tags:
+  - ai
+  - llm
+  - ollama
+  - gpu
+  - claude-code
+  - tunnel
+  - p2p
+ReleaseNotesUrl: https://github.com/John-Varghese-EH/Vant/releases/tag/v0.1.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
