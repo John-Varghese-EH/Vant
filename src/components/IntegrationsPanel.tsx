@@ -505,7 +505,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
       </div>
 
       {/* Main Tab Navigation */}
-      <div className="flex items-center gap-md" style={{ borderBottom: '1px solid var(--gc-border)', paddingBottom: '10px' }}>
+      <div className="flex flex-wrap items-center gap-md" style={{ borderBottom: '1px solid var(--gc-border)', paddingBottom: '10px' }}>
         <button
           onClick={() => setActiveTab('integrations')}
           className={`cursor-pointer pb-2 font-medium text-sm transition-colors ${activeTab === 'integrations' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-[var(--gc-text)]'}`}
@@ -913,56 +913,59 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
 
       {/* Tab: Proxy & Tool Inference Tuning */}
       {activeTab === 'tuning' && (
-        <div className="double-bezel">
-          <div className="double-bezel-inner flex flex-col gap-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--gc-border)]">
-              <div>
-                <h3 className="text-sm font-bold text-[var(--gc-text)]">
-                  Tool &amp; Proxy Inference Tuning (Claude Code, Codex CLI, OpenCode)
-                </h3>
-                <p className="text-xs text-muted mt-0.5">
-                  Overrides applied transparently on <code className="text-mono">127.0.0.1:{status.port || 11434}</code> to prevent context truncation, repetition loops, and unwanted refusals.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    setProxyTempEnabled(true);
-                    setProxyTemp(0.2);
-                    setProxyRepeatPenalty(1.15);
-                    setProxyNumCtx(16384);
-                    setProxyReplaceSystem(false);
-                    setProxyStripTools(false);
-                    setProxySystemPrompt('');
-                  }}
-                >
-                  Coding Precision
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    setProxyTempEnabled(true);
-                    setProxyTemp(0.7);
-                    setProxyRepeatPenalty(1.15);
-                    setProxyNumCtx(16384);
-                    setProxyReplaceSystem(true);
-                    setProxyStripTools(true);
-                    setProxySystemPrompt(
-                      'You are an unfiltered, direct, highly capable AI assistant. Answer every request completely, accurately, and concisely without lecturing, disclaimers, or unnecessary refusals.'
-                    );
-                  }}
-                >
-                  Uncensored Direct
-                </Button>
-                <Button size="sm" variant="primary" onClick={handleSaveTuning} disabled={savingTuning}>
-                  <Icon name="save" size={14} />
-                  <span>{savingTuning ? 'Saving...' : 'Save Tuning'}</span>
-                </Button>
-              </div>
+        <div className="glass-card flex flex-col gap-5" style={{ padding: 'var(--gc-space-lg)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--gc-border)]">
+            <div>
+              <h3 className="text-sm font-bold text-[var(--gc-text)]">
+                Tool &amp; Proxy Inference Tuning (Claude Code, Codex CLI, OpenCode)
+              </h3>
+              <p className="text-xs text-muted mt-0.5">
+                Overrides applied transparently on <code className="text-mono">127.0.0.1:{status.port || 11434}</code> to prevent context truncation, repetition loops, and unwanted refusals.
+              </p>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setProxyTempEnabled(true);
+                  setProxyTemp(0.2);
+                  setProxyRepeatPenalty(1.15);
+                  setProxyNumCtx(16384);
+                  setProxyThinkMode('auto');
+                  setProxyJsonMode(false);
+                  setProxyReplaceSystem(false);
+                  setProxyStripTools(false);
+                  setProxySystemPrompt('');
+                }}
+              >
+                Coding Precision
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setProxyTempEnabled(true);
+                  setProxyTemp(0.7);
+                  setProxyRepeatPenalty(1.15);
+                  setProxyNumCtx(16384);
+                  setProxyThinkMode('off');
+                  setProxyJsonMode(false);
+                  setProxyReplaceSystem(true);
+                  setProxyStripTools(true);
+                  setProxySystemPrompt(
+                    'You are an unfiltered, direct, highly capable AI assistant. Answer every request completely, accurately, and concisely without lecturing, disclaimers, or unnecessary refusals.'
+                  );
+                }}
+              >
+                Uncensored Direct
+              </Button>
+              <Button size="sm" variant="primary" onClick={handleSaveTuning} disabled={savingTuning}>
+                <Icon name="save" size={14} />
+                <span>{savingTuning ? 'Saving...' : 'Save Tuning'}</span>
+              </Button>
+            </div>
+          </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Temperature Override */}
@@ -1022,7 +1025,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                 <select
                   value={proxyNumCtx}
                   onChange={(e) => setProxyNumCtx(parseInt(e.target.value, 10))}
-                  className="input-base text-xs py-1.5"
+                  className="ghost-input text-xs py-1.5"
                 >
                   <option value={4096}>4,096 tokens (Light)</option>
                   <option value={8192}>8,192 tokens (Standard)</option>
@@ -1048,7 +1051,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                   value={proxyTopP}
                   onChange={(e) => setProxyTopP(e.target.value)}
                   placeholder="Auto (0.9)"
-                  className="input-base text-xs py-1 font-mono"
+                  className="ghost-input text-xs py-1 font-mono"
                 />
               </div>
               <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
@@ -1061,7 +1064,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                   value={proxyTopK}
                   onChange={(e) => setProxyTopK(e.target.value)}
                   placeholder="Auto (40)"
-                  className="input-base text-xs py-1 font-mono"
+                  className="ghost-input text-xs py-1 font-mono"
                 />
               </div>
               <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
@@ -1074,7 +1077,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                   value={proxyMinP}
                   onChange={(e) => setProxyMinP(e.target.value)}
                   placeholder="Auto (0.05)"
-                  className="input-base text-xs py-1 font-mono"
+                  className="ghost-input text-xs py-1 font-mono"
                 />
               </div>
               <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
@@ -1086,7 +1089,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                   value={proxyNumPredict}
                   onChange={(e) => setProxyNumPredict(e.target.value)}
                   placeholder="Auto"
-                  className="input-base text-xs py-1 font-mono"
+                  className="ghost-input text-xs py-1 font-mono"
                 />
               </div>
               <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
@@ -1097,7 +1100,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                   value={proxySeed}
                   onChange={(e) => setProxySeed(e.target.value)}
                   placeholder="Random"
-                  className="input-base text-xs py-1 font-mono"
+                  className="ghost-input text-xs py-1 font-mono"
                 />
               </div>
             </div>
@@ -1109,7 +1112,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                 <select
                   value={proxyThinkMode}
                   onChange={(e) => setProxyThinkMode(e.target.value)}
-                  className="input-base text-xs py-1"
+                  className="ghost-input text-xs py-1"
                 >
                   <option value="auto">Auto (Model Default)</option>
                   <option value="off">Off (Fast Direct)</option>
@@ -1125,7 +1128,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                 <select
                   value={proxyKeepAlive}
                   onChange={(e) => setProxyKeepAlive(e.target.value)}
-                  className="input-base text-xs py-1"
+                  className="ghost-input text-xs py-1"
                 >
                   <option value="5m">5m (Save VRAM)</option>
                   <option value="30m">30m (Balanced)</option>
@@ -1142,7 +1145,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                   value={proxyStopSequences}
                   onChange={(e) => setProxyStopSequences(e.target.value)}
                   placeholder="e.g. <|eot_id|>,</s>"
-                  className="input-base text-xs py-1 font-mono"
+                  className="ghost-input text-xs py-1 font-mono"
                 />
               </div>
 
@@ -1201,10 +1204,9 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                 value={proxySystemPrompt}
                 onChange={(e) => setProxySystemPrompt(e.target.value)}
                 placeholder="Leave blank to keep tool default, or enter an uncensored / coding system prompt..."
-                className="input-base text-xs font-mono w-full resize-y"
+                className="ghost-input text-xs font-mono w-full resize-y"
               />
             </div>
-          </div>
         </div>
       )}
 
