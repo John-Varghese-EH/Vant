@@ -1138,9 +1138,9 @@ fn apply_window_accent_dwm(window: &tauri::WebviewWindow, hex_accent: &str) {
     }
     type DwmSetWindowAttributeFn = unsafe extern "system" fn(
         hwnd: *mut std::ffi::c_void,
-        dwAttribute: u32,
-        pvAttribute: *const std::ffi::c_void,
-        cbAttribute: u32,
+        dw_attribute: u32,
+        pv_attribute: *const std::ffi::c_void,
+        cb_attribute: u32,
     ) -> i32;
 
     if let Ok(hwnd) = window.hwnd() {

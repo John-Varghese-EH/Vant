@@ -3,9 +3,6 @@ use std::process::Stdio;
 use std::time::Duration;
 use thiserror::Error;
 use tokio::process::{Child, Command};
-
-#[cfg(target_os = "windows")]
-use std::os::windows::process::CommandExt;
 use tokio::sync::mpsc;
 
 #[derive(Error, Debug)]

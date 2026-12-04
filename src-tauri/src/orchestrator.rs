@@ -227,7 +227,6 @@ impl Orchestrator {
                 #[cfg(target_os = "windows")]
                 {
                     let mut cmd = tokio::process::Command::new("ollama");
-                    use std::os::windows::process::CommandExt;
                     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
                     cmd.arg("serve").env("OLLAMA_HOST", "0.0.0.0");
                     if cmd.spawn().is_ok() {

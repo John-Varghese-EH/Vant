@@ -45,14 +45,23 @@ impl NoiseSession {
         Ok(())
     }
 
+    pub async fn send_ping(&mut self) -> Result<(), TransportError> {
+        self.tx.send(Message::Ping(vec![])).await?;
+        Ok(())
+    }
+
     pub async fn recv(&mut self) -> Result<Vec<u8>, TransportError> {
         while let Some(msg_res) = self.rx.next().await {
             let msg = msg_res?;
-            if let Message::Binary(data) = msg {
-                let mut buf = vec![0u8; data.len()];
-                let len = self.transport.read_message(&data, &mut buf)?;
-                buf.truncate(len);
-                return Ok(buf);
+            match msg {
+                Message::Binary(data) => {
+                    let mut buf = vec![0u8; data.len()];
+                    let len = self.transport.read_message(&data, &mut buf)?;
+                    buf.truncate(len);
+                    return Ok(buf);
+                }
+                Message::Close(_) => return Err(TransportError::ConnectionClosed),
+                _ => {}
             }
         }
         Err(TransportError::ConnectionClosed)

@@ -68,6 +68,8 @@ pub struct ClientConnection {
     last_address: Option<String>,
     last_port: Option<u16>,
     last_peer_id: Option<String>,
+    last_noise_priv: Option<[u8; 32]>,
+    last_app_handle: Option<tauri::AppHandle>,
 }
 
 impl ClientConnection {
@@ -79,6 +81,8 @@ impl ClientConnection {
             last_address: None,
             last_port: None,
             last_peer_id: None,
+            last_noise_priv: None,
+            last_app_handle: None,
         }
     }
 
@@ -221,6 +225,8 @@ impl ClientConnection {
                         log::info!("[Client] Cryptographic handshake SUCCESS with peer: {}", remote_id);
                         self.last_peer_id = Some(remote_id.clone());
                         self.last_address = Some(ws_url.clone());
+                        self.last_noise_priv = Some(noise_priv);
+                        self.last_app_handle = app_handle.clone();
                         
                         let (tx_send, mut rx_send) = mpsc::channel::<Vec<u8>>(100);
                         self.sender = Some(tx_send);
@@ -233,8 +239,17 @@ impl ClientConnection {
                         
                         // Spawn background actor loop
                         tokio::spawn(async move {
+                            let mut keepalive = tokio::time::interval(Duration::from_secs(25));
+                            keepalive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                            keepalive.tick().await;
                             loop {
                                 tokio::select! {
+                                    _ = keepalive.tick() => {
+                                        if let Err(e) = session.send_ping().await {
+                                            log::warn!("[Client] Keepalive ping failed: {}", e);
+                                            break;
+                                        }
+                                    }
                                     payload = rx_send.recv() => {
                                         if let Some(p) = payload {
                                             if let Err(e) = session.send(&p).await {
@@ -359,7 +374,39 @@ impl ClientConnection {
 
     pub async fn disconnect(&mut self) {
         self.sender = None;
+        self.last_address = None;
+        self.last_port = None;
+        self.last_noise_priv = None;
         self.status = ConnectionStatus::Disconnected;
+    }
+
+    async fn active_sender(&mut self) -> Result<mpsc::Sender<Vec<u8>>, ClientError> {
+        if let Some(ref sender) = self.sender {
+            if !sender.is_closed() {
+                return Ok(sender.clone());
+            }
+        }
+        self.sender = None;
+        self.status = ConnectionStatus::Disconnected;
+
+        if let (Some(addr), Some(priv_key)) = (self.last_address.clone(), self.last_noise_priv) {
+            let reconnect_url = if addr.contains("://") {
+                addr
+            } else if let Some(port) = self.last_port {
+                format!("ws://{}:{}", addr, port)
+            } else {
+                addr
+            };
+            let app = self.last_app_handle.clone();
+            log::info!("[Client] Channel closed; attempting transparent reconnect to {}", reconnect_url);
+            Box::pin(self.connect_url(priv_key, &reconnect_url, app)).await?;
+            if let Some(ref sender) = self.sender {
+                if !sender.is_closed() {
+                    return Ok(sender.clone());
+                }
+            }
+        }
+        Err(ClientError::NotConnected)
     }
 
     pub async fn send_payload(&self, payload: &[u8]) -> Result<(), ClientError> {
@@ -372,7 +419,7 @@ impl ClientConnection {
     }
 
     pub async fn send_request(&mut self, payload: &[u8]) -> Result<Vec<u8>, ClientError> {
-        let sender = self.sender.as_ref().ok_or(ClientError::NotConnected)?;
+        let sender = self.active_sender().await?;
         
         // For pairing, we use a special "pairing" channel
         let (tx, mut rx) = mpsc::channel(1);
@@ -397,6 +444,9 @@ impl ClientConnection {
     pub fn last_address(&self) -> Option<String> { self.last_address.clone() }
 
     pub fn status(&self) -> ConnectionStatus {
+        if self.sender.as_ref().is_some_and(|s| s.is_closed()) {
+            return ConnectionStatus::Disconnected;
+        }
         self.status.clone()
     }
     
@@ -404,7 +454,7 @@ impl ClientConnection {
         &mut self,
         request: HttpProxyRequest,
     ) -> Result<mpsc::Receiver<serde_json::Value>, ClientError> {
-        let sender = self.sender.as_ref().ok_or(ClientError::NotConnected)?.clone();
+        let sender = self.active_sender().await?;
         
         let (tx, rx) = mpsc::channel(100);
         self.routers.lock().await.insert(request.req_id.clone(), tx);
@@ -430,7 +480,7 @@ impl ClientConnection {
     }
 
     pub async fn measure_latency(&mut self) -> Result<u32, ClientError> {
-        let sender = self.sender.as_ref().ok_or(ClientError::NotConnected)?.clone();
+        let sender = self.active_sender().await?;
         let (tx, mut rx) = mpsc::channel(1);
         self.routers.lock().await.insert("ping".to_string(), tx);
 
@@ -688,7 +738,7 @@ impl ClientConnection {
     }
 
     pub async fn get_host_sys_stats(&mut self) -> Result<serde_json::Value, ClientError> {
-        let sender = self.sender.as_ref().ok_or(ClientError::NotConnected)?;
+        let sender = self.active_sender().await?;
 
         let (tx, mut rx) = mpsc::channel(1);
         self.routers.lock().await.insert("sys_stats".to_string(), tx);
