@@ -109,9 +109,11 @@ interface ClientTerminalProps {
 export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) => {
   const toast = useToast();
   const { status, disconnect } = useConnection();
-  const { messages, sendMessage, stopGeneration, isStreaming, clearMessages } = useChat();
+  const { messages, sendMessage, stopGeneration, generateImage, isStreaming, clearMessages } = useChat();
   const { status: proxyStatus, start: startProxy } = useApiProxy();
   const [inputVal, setInputVal] = useState('');
+  const [imageMode, setImageMode] = useState(false);
+  const [thinkMode, setThinkMode] = useState<'auto' | 'off' | 'on' | 'high'>('auto');
   const [remoteModels, setRemoteModels] = useState<string[]>([]);
   const [isRefreshingModels, setIsRefreshingModels] = useState(false);
   const [selectedModel, setSelectedModel] = useState<string>('');
@@ -189,14 +191,23 @@ export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) =
   const handleSend = () => {
     if (inputVal.trim() && isConnected && !isStreaming) {
       const prompt = inputVal.trim();
-      const activePrompt = selectedPersona.id === 'custom'
-        ? customSystemPrompt.trim()
-        : selectedPersona.systemPrompt;
+      const isImagine = imageMode || /^\/imagine\s+/i.test(prompt);
+      if (isImagine) {
+        const cleanPrompt = prompt.replace(/^\/imagine\s+/i, '').trim();
+        if (cleanPrompt) {
+          generateImage(cleanPrompt, selectedModel || undefined);
+        }
+      } else {
+        const activePrompt = selectedPersona.id === 'custom'
+          ? customSystemPrompt.trim()
+          : selectedPersona.systemPrompt;
 
-      sendMessage(prompt, selectedModel || undefined, {
-        systemPrompt: activePrompt || undefined,
-        temperature,
-      });
+        sendMessage(prompt, selectedModel || undefined, {
+          systemPrompt: activePrompt || undefined,
+          temperature,
+          think: thinkMode === 'auto' ? undefined : thinkMode,
+        });
+      }
       setInputVal('');
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
@@ -702,7 +713,67 @@ export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) =
                       } : {})
                     }}
                   >
-                    {renderMessageContent(msg.content)}
+                    {(() => {
+                      let visibleContent = msg.content || '';
+                      const extractedThoughts: string[] = [];
+                      if (msg.thinking && msg.thinking.trim()) {
+                        extractedThoughts.push(msg.thinking.trim());
+                      }
+                      visibleContent = visibleContent.replace(/<think>([\s\S]*?)<\/think>/gi, (_, inner) => {
+                        if (inner && inner.trim()) extractedThoughts.push(inner.trim());
+                        return '';
+                      });
+                      const unclosedIdx = visibleContent.search(/<think>/i);
+                      if (unclosedIdx !== -1) {
+                        const tail = visibleContent.slice(unclosedIdx + 7).trim();
+                        if (tail) extractedThoughts.push(tail);
+                        visibleContent = visibleContent.slice(0, unclosedIdx);
+                      }
+                      const thoughtText = extractedThoughts.join('\n\n');
+                      return (
+                        <>
+                          {thoughtText && (
+                            <details className="mb-2.5 rounded-xl border border-[var(--gc-border)] bg-[var(--gc-surface-sunken)] px-3 py-2 text-xs">
+                              <summary className="cursor-pointer font-semibold text-muted hover:text-[var(--gc-text)] flex items-center gap-1.5 select-none">
+                                <Icon name="psychology" size={14} className="text-accent" />
+                                <span>Reasoning Process</span>
+                              </summary>
+                              <pre className="mt-2 whitespace-pre-wrap font-mono text-[11.5px] text-muted leading-relaxed">
+                                {thoughtText}
+                              </pre>
+                            </details>
+                          )}
+                          {renderMessageContent(visibleContent.trim())}
+                        </>
+                      );
+                    })()}
+
+                    {msg.images && msg.images.length > 0 && (
+                      <div className="mt-3 grid grid-cols-1 gap-3">
+                        {msg.images.map((src, imgIdx) => (
+                          <div
+                            key={imgIdx}
+                            className="rounded-xl overflow-hidden border border-[var(--gc-border)] bg-[var(--gc-surface-sunken)] flex flex-col"
+                          >
+                            <img
+                              src={src}
+                              alt={`Generated ${imgIdx + 1}`}
+                              className="max-h-96 w-auto object-contain mx-auto"
+                            />
+                            <div className="flex items-center justify-end px-3 py-1.5 border-t border-[var(--gc-border)]">
+                              <a
+                                href={src}
+                                download={`vant-image-${Date.now()}-${imgIdx + 1}.png`}
+                                className="text-[11px] font-medium text-accent hover:underline flex items-center gap-1"
+                              >
+                                <Icon name="download" size={12} />
+                                <span>Save PNG</span>
+                              </a>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {msg.role === 'assistant' && !isStreaming && (
                       <div 
@@ -822,6 +893,38 @@ export const ClientTerminal: React.FC<ClientTerminalProps> = ({ onResetRole }) =
                           ~{Math.round(inputVal.length / 4)} tokens
                         </span>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setThinkMode((m) =>
+                            m === 'auto' ? 'on' : m === 'on' ? 'off' : m === 'off' ? 'high' : 'auto'
+                          )
+                        }
+                        className={`btn btn-ghost flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] border transition-colors cursor-pointer ${
+                          thinkMode !== 'auto'
+                            ? 'bg-violet-500/20 text-accent border-violet-500/40'
+                            : 'text-muted hover:text-[var(--gc-text)] border-[var(--gc-border)] bg-[var(--gc-surface-sunken)]'
+                        }`}
+                        title="Cycle model thinking/reasoning mode (Auto / On / Off / High)"
+                      >
+                        <Icon name="psychology" size={12} className={thinkMode !== 'auto' ? 'text-accent' : ''} />
+                        <span>Think: {thinkMode.toUpperCase()}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setImageMode((v) => !v)}
+                        className={`btn btn-ghost flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] border transition-colors cursor-pointer ${
+                          imageMode
+                            ? 'bg-violet-500/20 text-accent border-violet-500/40'
+                            : 'text-muted hover:text-[var(--gc-text)] border-[var(--gc-border)] bg-[var(--gc-surface-sunken)]'
+                        }`}
+                        title="Toggle Image Generation mode (or type /imagine <prompt>)"
+                      >
+                        <Icon name="image" size={12} className={imageMode ? 'text-accent' : ''} />
+                        <span>Image</span>
+                      </button>
 
                       <button 
                         onClick={copyProxyUrl} 

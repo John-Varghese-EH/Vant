@@ -599,6 +599,15 @@ impl ClientConnection {
             "keep_alive": "30m"
         });
 
+        if let Some(think_str) = v.get("think").and_then(|t| t.as_str()) {
+            match think_str {
+                "off" => { ollama_req["think"] = serde_json::json!(false); }
+                "on" => { ollama_req["think"] = serde_json::json!(true); }
+                "low" | "medium" | "high" => { ollama_req["think"] = serde_json::json!(think_str); }
+                _ => {}
+            }
+        }
+
         let mut options = serde_json::json!({
             "repeat_penalty": 1.15
         });
@@ -787,6 +796,159 @@ impl ClientConnection {
             }
         }
         Ok(vec![])
+    }
+
+    pub async fn generate_image(
+        &mut self,
+        prompt: &str,
+        model: Option<&str>,
+        size: Option<&str>,
+    ) -> Result<Vec<String>, ClientError> {
+        let target_model = match model.filter(|m| !m.trim().is_empty()) {
+            Some(m) => m.to_string(),
+            None => self
+                .get_remote_models()
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| "x/flux2-klein".to_string()),
+        };
+
+        let extract_images = |json: &serde_json::Value| -> Vec<String> {
+            let mut out = Vec::new();
+            if let Some(arr) = json.get("data").and_then(|d| d.as_array()) {
+                for item in arr {
+                    if let Some(b64) = item.get("b64_json").and_then(|s| s.as_str()) {
+                        out.push(format!("data:image/png;base64,{}", b64));
+                    } else if let Some(url) = item.get("url").and_then(|s| s.as_str()) {
+                        out.push(url.to_string());
+                    }
+                }
+            }
+            if let Some(arr) = json.get("images").and_then(|d| d.as_array()) {
+                for item in arr {
+                    if let Some(b64) = item.as_str() {
+                        if b64.starts_with("data:image") {
+                            out.push(b64.to_string());
+                        } else {
+                            out.push(format!("data:image/png;base64,{}", b64));
+                        }
+                    }
+                }
+            }
+            if let Some(single) = json.get("image").and_then(|s| s.as_str()) {
+                if single.starts_with("data:image") {
+                    out.push(single.to_string());
+                } else {
+                    out.push(format!("data:image/png;base64,{}", single));
+                }
+            }
+            out
+        };
+
+        // 1. Try OpenAI-compatible /v1/images/generations
+        let openai_body = serde_json::json!({
+            "model": target_model,
+            "prompt": prompt,
+            "n": 1,
+            "size": size.unwrap_or("1024x1024"),
+            "response_format": "b64_json"
+        });
+        let req_id = uuid::Uuid::new_v4().to_string();
+        let req = HttpProxyRequest {
+            action: "http_proxy".to_string(),
+            req_id: req_id.clone(),
+            method: "POST".to_string(),
+            path: "/v1/images/generations".to_string(),
+            headers: vec![("Content-Type".to_string(), "application/json".to_string())],
+            body_base64: Some(base64::Engine::encode(
+                &base64::engine::general_purpose::STANDARD,
+                serde_json::to_vec(&openai_body)?,
+            )),
+            target_port: None,
+        };
+
+        if let Ok(mut rx) = self.proxy_http_request(req).await {
+            let mut full_body = Vec::new();
+            let mut status_ok = true;
+            while let Some(chunk) = rx.recv().await {
+                if let Ok(pc) = serde_json::from_value::<HttpProxyResponseChunk>(chunk) {
+                    if let Some(code) = pc.status_code {
+                        if code >= 400 {
+                            status_ok = false;
+                        }
+                    }
+                    if let Some(b64) = pc.data_base64 {
+                        if let Ok(bytes) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64) {
+                            full_body.extend_from_slice(&bytes);
+                        }
+                    }
+                    if pc.done {
+                        break;
+                    }
+                }
+            }
+            self.remove_proxy_router(&req_id).await;
+            if status_ok {
+                if let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(&full_body) {
+                    let imgs = extract_images(&parsed);
+                    if !imgs.is_empty() {
+                        return Ok(imgs);
+                    }
+                }
+            }
+        }
+
+        // 2. Fallback to Ollama native /api/generate (image-capable models)
+        let ollama_body = serde_json::json!({
+            "model": target_model,
+            "prompt": prompt,
+            "stream": false
+        });
+        let req_id2 = uuid::Uuid::new_v4().to_string();
+        let req2 = HttpProxyRequest {
+            action: "http_proxy".to_string(),
+            req_id: req_id2.clone(),
+            method: "POST".to_string(),
+            path: "/api/generate".to_string(),
+            headers: vec![("Content-Type".to_string(), "application/json".to_string())],
+            body_base64: Some(base64::Engine::encode(
+                &base64::engine::general_purpose::STANDARD,
+                serde_json::to_vec(&ollama_body)?,
+            )),
+            target_port: None,
+        };
+        let mut rx2 = self.proxy_http_request(req2).await?;
+        let mut full_body2 = Vec::new();
+        while let Some(chunk) = rx2.recv().await {
+            if let Ok(pc) = serde_json::from_value::<HttpProxyResponseChunk>(chunk) {
+                if let Some(b64) = pc.data_base64 {
+                    if let Ok(bytes) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64) {
+                        full_body2.extend_from_slice(&bytes);
+                    }
+                }
+                if pc.done {
+                    break;
+                }
+            }
+        }
+        self.remove_proxy_router(&req_id2).await;
+
+        if let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(&full_body2) {
+            let imgs = extract_images(&parsed);
+            if !imgs.is_empty() {
+                return Ok(imgs);
+            }
+            if let Some(err) = parsed.get("error").and_then(|e| e.as_str()) {
+                return Err(ClientError::Transport(err.to_string()));
+            }
+        }
+
+        Err(ClientError::Transport(format!(
+            "Model '{}' did not return image data. Select an image-capable model on your Host.",
+            target_model
+        )))
     }
 
     pub async fn get_host_sys_stats(&mut self) -> Result<serde_json::Value, ClientError> {

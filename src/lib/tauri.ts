@@ -107,6 +107,14 @@ async function safeInvoke<T>(cmd: string, args?: any): Promise<T> {
         api_proxy_enabled: false,
         api_proxy_port: 11434,
         api_proxy_key: null,
+        inference_engine: 'ollama',
+        inference_port: 11434,
+        proxy_temperature: null,
+        proxy_repeat_penalty: 1.15,
+        proxy_num_ctx: 16384,
+        proxy_system_prompt: null,
+        proxy_replace_system_prompt: false,
+        proxy_strip_tools: false,
       } as unknown as T;
     }
     if (cmd === 'prima_detect_environment') {
@@ -193,6 +201,21 @@ export interface AppSettings {
   api_proxy_key: string | null;
   inference_engine: 'ollama' | 'prima' | 'custom' | string;
   inference_port: number;
+  proxy_temperature?: number | null;
+  proxy_repeat_penalty?: number | null;
+  proxy_num_ctx?: number | null;
+  proxy_system_prompt?: string | null;
+  proxy_replace_system_prompt?: boolean;
+  proxy_strip_tools?: boolean;
+  proxy_top_p?: number | null;
+  proxy_top_k?: number | null;
+  proxy_min_p?: number | null;
+  proxy_num_predict?: number | null;
+  proxy_seed?: number | null;
+  proxy_think_mode?: string | null;
+  proxy_json_mode?: boolean;
+  proxy_keep_alive?: string | null;
+  proxy_stop_sequences?: string | null;
 }
 
 export type OllamaStatus = 'NotInstalled' | 'Stopped' | 'Running';
@@ -370,6 +393,7 @@ export const sendChatMessage = (
     messages?: ChatMessage[];
     system_prompt?: string;
     temperature?: number;
+    think?: string;
   }
 ) =>
   safeInvoke<void>('send_chat_message', {
@@ -378,8 +402,11 @@ export const sendChatMessage = (
     messages: options?.messages,
     system_prompt: options?.system_prompt,
     temperature: options?.temperature,
+    think: options?.think,
   });
 export const stopChatGeneration = () => safeInvoke<void>('stop_chat_generation');
+export const generateImagePrompt = (prompt: string, model?: string, size?: string) =>
+  safeInvoke<string[]>('generate_image_prompt', { prompt, model, size });
 export const getConnectionStatus = () => safeInvoke<ConnectionStatus>('get_connection_status');
 export const getAvailableModels = () => safeInvoke<ModelInfo[]>('get_available_models');
 export const getRemoteModels = () => safeInvoke<string[]>('get_remote_models');

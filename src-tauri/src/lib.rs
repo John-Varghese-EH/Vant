@@ -769,6 +769,7 @@ async fn send_chat_message(
     messages: Option<Vec<serde_json::Value>>,
     system_prompt: Option<String>,
     temperature: Option<f32>,
+    think: Option<String>,
 ) -> Result<(), String> {
     let settings = state.settings.lock().await.get();
 
@@ -810,6 +811,9 @@ async fn send_chat_message(
     }
     if let Some(temp) = temperature {
         payload_obj["temperature"] = serde_json::json!(temp);
+    }
+    if let Some(th) = think {
+        payload_obj["think"] = serde_json::json!(th);
     }
 
     let payload = serde_json::to_vec(&payload_obj).map_err(|e| format!("{}", e))?;
@@ -855,6 +859,20 @@ async fn stop_chat_generation(
         }
     }
     Ok(())
+}
+
+#[tauri::command]
+async fn generate_image_prompt(
+    state: tauri::State<'_, AppState>,
+    prompt: String,
+    model: Option<String>,
+    size: Option<String>,
+) -> Result<Vec<String>, String> {
+    let mut client = state.client.lock().await;
+    client
+        .generate_image(&prompt, model.as_deref(), size.as_deref())
+        .await
+        .map_err(|e| format!("{}", e))
 }
 
 #[tauri::command]
@@ -1592,6 +1610,7 @@ pub fn run() {
             disconnect_from_host,
             send_chat_message,
             stop_chat_generation,
+            generate_image_prompt,
             get_connection_status,
             get_available_models,
             get_remote_models,

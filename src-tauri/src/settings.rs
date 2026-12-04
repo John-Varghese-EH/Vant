@@ -65,6 +65,36 @@ pub struct AppSettings {
     pub inference_engine: String,
     #[serde(default = "default_inference_port")]
     pub inference_port: u16,
+    #[serde(default)]
+    pub proxy_temperature: Option<f32>,
+    #[serde(default)]
+    pub proxy_repeat_penalty: Option<f32>,
+    #[serde(default)]
+    pub proxy_num_ctx: Option<u32>,
+    #[serde(default)]
+    pub proxy_system_prompt: Option<String>,
+    #[serde(default)]
+    pub proxy_replace_system_prompt: bool,
+    #[serde(default)]
+    pub proxy_strip_tools: bool,
+    #[serde(default)]
+    pub proxy_top_p: Option<f32>,
+    #[serde(default)]
+    pub proxy_top_k: Option<u32>,
+    #[serde(default)]
+    pub proxy_min_p: Option<f32>,
+    #[serde(default)]
+    pub proxy_num_predict: Option<u32>,
+    #[serde(default)]
+    pub proxy_seed: Option<i64>,
+    #[serde(default)]
+    pub proxy_think_mode: Option<String>,
+    #[serde(default)]
+    pub proxy_json_mode: bool,
+    #[serde(default)]
+    pub proxy_keep_alive: Option<String>,
+    #[serde(default)]
+    pub proxy_stop_sequences: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -87,6 +117,21 @@ impl Default for AppSettings {
             api_proxy_key: None,
             inference_engine: default_inference_engine(),
             inference_port: default_inference_port(),
+            proxy_temperature: None,
+            proxy_repeat_penalty: Some(1.15),
+            proxy_num_ctx: Some(16384),
+            proxy_system_prompt: None,
+            proxy_replace_system_prompt: false,
+            proxy_strip_tools: false,
+            proxy_top_p: None,
+            proxy_top_k: None,
+            proxy_min_p: None,
+            proxy_num_predict: None,
+            proxy_seed: None,
+            proxy_think_mode: None,
+            proxy_json_mode: false,
+            proxy_keep_alive: Some("30m".to_string()),
+            proxy_stop_sequences: None,
         }
     }
 }

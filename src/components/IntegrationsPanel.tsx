@@ -12,6 +12,7 @@ import {
   vantListModelAliases,
   vantSetModelAlias,
   vantRemoveModelAlias,
+  saveSettings,
   IntegrationMetadata,
 } from '../lib/tauri';
 
@@ -33,8 +34,25 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
   const { settings } = useSettings();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'integrations' | 'aliases' | 'cli'>('integrations');
+  const [activeTab, setActiveTab] = useState<'integrations' | 'tuning' | 'aliases' | 'cli'>('integrations');
   const [activeCategory, setActiveCategory] = useState<'all' | 'agent' | 'editor' | 'app'>('all');
+  const [proxyTempEnabled, setProxyTempEnabled] = useState(false);
+  const [proxyTemp, setProxyTemp] = useState(0.3);
+  const [proxyRepeatPenalty, setProxyRepeatPenalty] = useState(1.15);
+  const [proxyNumCtx, setProxyNumCtx] = useState(16384);
+  const [proxySystemPrompt, setProxySystemPrompt] = useState('');
+  const [proxyReplaceSystem, setProxyReplaceSystem] = useState(false);
+  const [proxyStripTools, setProxyStripTools] = useState(false);
+  const [proxyTopP, setProxyTopP] = useState<string>('');
+  const [proxyTopK, setProxyTopK] = useState<string>('');
+  const [proxyMinP, setProxyMinP] = useState<string>('');
+  const [proxyNumPredict, setProxyNumPredict] = useState<string>('');
+  const [proxySeed, setProxySeed] = useState<string>('');
+  const [proxyThinkMode, setProxyThinkMode] = useState<string>('auto');
+  const [proxyJsonMode, setProxyJsonMode] = useState(false);
+  const [proxyKeepAlive, setProxyKeepAlive] = useState<string>('30m');
+  const [proxyStopSequences, setProxyStopSequences] = useState<string>('');
+  const [savingTuning, setSavingTuning] = useState(false);
   const [shellMode, setShellMode] = useState<'powershell' | 'bash' | 'cmd'>(() => {
     if (typeof navigator !== 'undefined' && /win/i.test(navigator.userAgent || navigator.platform)) {
       return 'powershell';
@@ -57,6 +75,64 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
       setSelectedModel(remoteModels[0]);
     }
   }, [initialModel, remoteModels]);
+
+  useEffect(() => {
+    if (!settings) return;
+    setProxyTempEnabled(settings.proxy_temperature !== null && settings.proxy_temperature !== undefined);
+    setProxyTemp(settings.proxy_temperature ?? 0.3);
+    setProxyRepeatPenalty(settings.proxy_repeat_penalty ?? 1.15);
+    setProxyNumCtx(settings.proxy_num_ctx ?? 16384);
+    setProxySystemPrompt(settings.proxy_system_prompt ?? '');
+    setProxyReplaceSystem(Boolean(settings.proxy_replace_system_prompt));
+    setProxyStripTools(Boolean(settings.proxy_strip_tools));
+    setProxyTopP(settings.proxy_top_p != null ? String(settings.proxy_top_p) : '');
+    setProxyTopK(settings.proxy_top_k != null ? String(settings.proxy_top_k) : '');
+    setProxyMinP(settings.proxy_min_p != null ? String(settings.proxy_min_p) : '');
+    setProxyNumPredict(settings.proxy_num_predict != null ? String(settings.proxy_num_predict) : '');
+    setProxySeed(settings.proxy_seed != null ? String(settings.proxy_seed) : '');
+    setProxyThinkMode(settings.proxy_think_mode || 'auto');
+    setProxyJsonMode(Boolean(settings.proxy_json_mode));
+    setProxyKeepAlive(settings.proxy_keep_alive ?? '30m');
+    setProxyStopSequences(settings.proxy_stop_sequences ?? '');
+  }, [settings]);
+
+  const handleSaveTuning = async () => {
+    if (!settings) return;
+    setSavingTuning(true);
+    const parseFloatOpt = (v: string) => {
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    const parseIntOpt = (v: string) => {
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) ? n : null;
+    };
+    try {
+      await saveSettings({
+        ...settings,
+        proxy_temperature: proxyTempEnabled ? proxyTemp : null,
+        proxy_repeat_penalty: proxyRepeatPenalty,
+        proxy_num_ctx: proxyNumCtx,
+        proxy_system_prompt: proxySystemPrompt.trim() ? proxySystemPrompt.trim() : null,
+        proxy_replace_system_prompt: proxyReplaceSystem,
+        proxy_strip_tools: proxyStripTools,
+        proxy_top_p: parseFloatOpt(proxyTopP),
+        proxy_top_k: parseIntOpt(proxyTopK),
+        proxy_min_p: parseFloatOpt(proxyMinP),
+        proxy_num_predict: parseIntOpt(proxyNumPredict),
+        proxy_seed: parseIntOpt(proxySeed),
+        proxy_think_mode: proxyThinkMode === 'auto' ? null : proxyThinkMode,
+        proxy_json_mode: proxyJsonMode,
+        proxy_keep_alive: proxyKeepAlive.trim() ? proxyKeepAlive.trim() : null,
+        proxy_stop_sequences: proxyStopSequences.trim() ? proxyStopSequences.trim() : null,
+      });
+      toast.success('Tool & Proxy Tuning Saved', 'Applied immediately to Claude Code, Codex CLI, and all :11434 proxy traffic.');
+    } catch (e: any) {
+      toast.error('Failed to save tuning', e?.toString?.() || 'Unknown error');
+    } finally {
+      setSavingTuning(false);
+    }
+  };
 
   // Diagnostic test runner state
   const [testState, setTestState] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
@@ -435,6 +511,12 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
           className={`cursor-pointer pb-2 font-medium text-sm transition-colors ${activeTab === 'integrations' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-[var(--gc-text)]'}`}
         >
           Integrations Catalog ({allIntegrations.length})
+        </button>
+        <button
+          onClick={() => setActiveTab('tuning')}
+          className={`cursor-pointer pb-2 font-medium text-sm transition-colors ${activeTab === 'tuning' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-[var(--gc-text)]'}`}
+        >
+          Proxy &amp; Tool Tuning
         </button>
         <button
           onClick={() => setActiveTab('aliases')}
@@ -824,6 +906,303 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                 </div>
                 <p className="text-xs text-muted mt-1">Inspect active models in Host GPU VRAM and unload them on demand.</p>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab: Proxy & Tool Inference Tuning */}
+      {activeTab === 'tuning' && (
+        <div className="double-bezel">
+          <div className="double-bezel-inner flex flex-col gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--gc-border)]">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--gc-text)]">
+                  Tool &amp; Proxy Inference Tuning (Claude Code, Codex CLI, OpenCode)
+                </h3>
+                <p className="text-xs text-muted mt-0.5">
+                  Overrides applied transparently on <code className="text-mono">127.0.0.1:{status.port || 11434}</code> to prevent context truncation, repetition loops, and unwanted refusals.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setProxyTempEnabled(true);
+                    setProxyTemp(0.2);
+                    setProxyRepeatPenalty(1.15);
+                    setProxyNumCtx(16384);
+                    setProxyReplaceSystem(false);
+                    setProxyStripTools(false);
+                    setProxySystemPrompt('');
+                  }}
+                >
+                  Coding Precision
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setProxyTempEnabled(true);
+                    setProxyTemp(0.7);
+                    setProxyRepeatPenalty(1.15);
+                    setProxyNumCtx(16384);
+                    setProxyReplaceSystem(true);
+                    setProxyStripTools(true);
+                    setProxySystemPrompt(
+                      'You are an unfiltered, direct, highly capable AI assistant. Answer every request completely, accurately, and concisely without lecturing, disclaimers, or unnecessary refusals.'
+                    );
+                  }}
+                >
+                  Uncensored Direct
+                </Button>
+                <Button size="sm" variant="primary" onClick={handleSaveTuning} disabled={savingTuning}>
+                  <Icon name="save" size={14} />
+                  <span>{savingTuning ? 'Saving...' : 'Save Tuning'}</span>
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Temperature Override */}
+              <div className="p-3.5 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[var(--gc-text)]">Temperature Override</span>
+                  <label className="flex items-center gap-1.5 text-[11px] text-muted cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={proxyTempEnabled}
+                      onChange={(e) => setProxyTempEnabled(e.target.checked)}
+                    />
+                    <span>{proxyTempEnabled ? `${proxyTemp.toFixed(2)}` : 'Auto'}</span>
+                  </label>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  disabled={!proxyTempEnabled}
+                  value={proxyTemp}
+                  onChange={(e) => setProxyTemp(parseFloat(e.target.value))}
+                  className="w-full accent-violet-500"
+                />
+                <span className="text-[11px] text-muted">
+                  Lower (0.1 to 0.3) for deterministic code; higher (0.7+) for open chat.
+                </span>
+              </div>
+
+              {/* Repeat Penalty */}
+              <div className="p-3.5 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[var(--gc-text)]">Repeat Penalty</span>
+                  <span className="text-mono text-xs font-bold text-accent">{proxyRepeatPenalty.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={1.0}
+                  max={1.5}
+                  step={0.05}
+                  value={proxyRepeatPenalty}
+                  onChange={(e) => setProxyRepeatPenalty(parseFloat(e.target.value))}
+                  className="w-full accent-violet-500"
+                />
+                <span className="text-[11px] text-muted">
+                  1.15 stops small local models from repeating tokens or outputting gibberish.
+                </span>
+              </div>
+
+              {/* Context Window */}
+              <div className="p-3.5 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[var(--gc-text)]">Context Window (num_ctx)</span>
+                  <span className="text-mono text-xs font-bold text-accent">{proxyNumCtx.toLocaleString()}</span>
+                </div>
+                <select
+                  value={proxyNumCtx}
+                  onChange={(e) => setProxyNumCtx(parseInt(e.target.value, 10))}
+                  className="input-base text-xs py-1.5"
+                >
+                  <option value={4096}>4,096 tokens (Light)</option>
+                  <option value={8192}>8,192 tokens (Standard)</option>
+                  <option value={16384}>16,384 tokens (Recommended for Claude Code)</option>
+                  <option value={32768}>32,768 tokens (Large Repo)</option>
+                  <option value={65536}>65,536 tokens (Max Context)</option>
+                </select>
+                <span className="text-[11px] text-muted">
+                  Prevents Ollama default 2k/4k truncation on Claude Code system prompts.
+                </span>
+              </div>
+            </div>
+
+            {/* Advanced Sampling Grid */}
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-[var(--gc-text)]">Top-P</span>
+                <input
+                  type="number"
+                  step="0.05"
+                  min="0"
+                  max="1"
+                  value={proxyTopP}
+                  onChange={(e) => setProxyTopP(e.target.value)}
+                  placeholder="Auto (0.9)"
+                  className="input-base text-xs py-1 font-mono"
+                />
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-[var(--gc-text)]">Top-K</span>
+                <input
+                  type="number"
+                  step="1"
+                  min="1"
+                  max="200"
+                  value={proxyTopK}
+                  onChange={(e) => setProxyTopK(e.target.value)}
+                  placeholder="Auto (40)"
+                  className="input-base text-xs py-1 font-mono"
+                />
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-[var(--gc-text)]">Min-P</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="1"
+                  value={proxyMinP}
+                  onChange={(e) => setProxyMinP(e.target.value)}
+                  placeholder="Auto (0.05)"
+                  className="input-base text-xs py-1 font-mono"
+                />
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-[var(--gc-text)]">Max Output</span>
+                <input
+                  type="number"
+                  step="256"
+                  min="64"
+                  value={proxyNumPredict}
+                  onChange={(e) => setProxyNumPredict(e.target.value)}
+                  placeholder="Auto"
+                  className="input-base text-xs py-1 font-mono"
+                />
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-[var(--gc-text)]">Seed</span>
+                <input
+                  type="number"
+                  step="1"
+                  value={proxySeed}
+                  onChange={(e) => setProxySeed(e.target.value)}
+                  placeholder="Random"
+                  className="input-base text-xs py-1 font-mono"
+                />
+              </div>
+            </div>
+
+            {/* Model-Specific Special Options */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-[var(--gc-text)]">Thinking / Reasoning (think)</span>
+                <select
+                  value={proxyThinkMode}
+                  onChange={(e) => setProxyThinkMode(e.target.value)}
+                  className="input-base text-xs py-1"
+                >
+                  <option value="auto">Auto (Model Default)</option>
+                  <option value="off">Off (Fast Direct)</option>
+                  <option value="on">On (Enable &lt;think&gt;)</option>
+                  <option value="low">Low Effort</option>
+                  <option value="medium">Medium Effort</option>
+                  <option value="high">High Effort</option>
+                </select>
+              </div>
+
+              <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-[var(--gc-text)]">VRAM Keep Alive</span>
+                <select
+                  value={proxyKeepAlive}
+                  onChange={(e) => setProxyKeepAlive(e.target.value)}
+                  className="input-base text-xs py-1"
+                >
+                  <option value="5m">5m (Save VRAM)</option>
+                  <option value="30m">30m (Balanced)</option>
+                  <option value="60m">60m (Long Session)</option>
+                  <option value="-1">Always Loaded (-1)</option>
+                  <option value="0">Unload Immediately (0)</option>
+                </select>
+              </div>
+
+              <div className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-[var(--gc-text)]">Stop Sequences</span>
+                <input
+                  type="text"
+                  value={proxyStopSequences}
+                  onChange={(e) => setProxyStopSequences(e.target.value)}
+                  placeholder="e.g. <|eot_id|>,</s>"
+                  className="input-base text-xs py-1 font-mono"
+                />
+              </div>
+
+              <label className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={proxyJsonMode}
+                  onChange={(e) => setProxyJsonMode(e.target.checked)}
+                />
+                <div className="flex flex-col">
+                  <span className="text-[11px] font-semibold text-[var(--gc-text)]">Force JSON Mode</span>
+                  <span className="text-[10.5px] text-muted">Structured JSON output</span>
+                </div>
+              </label>
+            </div>
+
+            {/* Uncensored / System Prompt Overrides */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <label className="p-3.5 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={proxyReplaceSystem}
+                  onChange={(e) => setProxyReplaceSystem(e.target.checked)}
+                  className="mt-1"
+                />
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-xs font-semibold text-[var(--gc-text)]">Replace Tool System Prompt</span>
+                  <span className="text-[11px] text-muted">
+                    Strips Claude Code / Codex built-in instructions and uses your custom system prompt below. Useful for uncensored models.
+                  </span>
+                </div>
+              </label>
+
+              <label className="p-3.5 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={proxyStripTools}
+                  onChange={(e) => setProxyStripTools(e.target.checked)}
+                  className="mt-1"
+                />
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-xs font-semibold text-[var(--gc-text)]">Strip Tool Schemas (Raw Mode)</span>
+                  <span className="text-[11px] text-muted">
+                    Removes complex JSON tool schemas if your local/uncensored model was not trained on tool calling and outputs broken JSON.
+                  </span>
+                </div>
+              </label>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-[var(--gc-text)]">
+                Custom Proxy System Prompt (optional)
+              </label>
+              <textarea
+                rows={3}
+                value={proxySystemPrompt}
+                onChange={(e) => setProxySystemPrompt(e.target.value)}
+                placeholder="Leave blank to keep tool default, or enter an uncensored / coding system prompt..."
+                className="input-base text-xs font-mono w-full resize-y"
+              />
             </div>
           </div>
         </div>

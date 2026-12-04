@@ -370,6 +370,12 @@ async fn handle_proxy_request(
 
     // Rewrite model alias if present in JSON body
     let (body_bytes, _resolved_model_opt) = resolve_model_in_body(&body_bytes);
+    let body_bytes = if matches!(path, "/v1/chat/completions" | "/api/chat" | "/api/generate") {
+        let settings = state.settings.lock().await.get();
+        apply_proxy_inference_overrides(body_bytes, path, &settings)
+    } else {
+        body_bytes
+    };
 
     let body_base64 = if !body_bytes.is_empty() {
         Some(BASE64.encode(&body_bytes))
@@ -901,11 +907,203 @@ pub fn resolve_model_in_body(body_bytes: &[u8]) -> (Vec<u8>, Option<String>) {
     (body_bytes.to_vec(), None)
 }
 
+fn apply_proxy_inference_overrides(
+    body_bytes: Vec<u8>,
+    path: &str,
+    settings: &crate::settings::AppSettings,
+) -> Vec<u8> {
+    if body_bytes.is_empty() {
+        return body_bytes;
+    }
+    let Ok(mut json) = serde_json::from_slice::<serde_json::Value>(&body_bytes) else {
+        return body_bytes;
+    };
+    let Some(obj) = json.as_object_mut() else {
+        return body_bytes;
+    };
+
+    let is_ollama_native = path.starts_with("/api/");
+
+    if let Some(temp) = settings.proxy_temperature {
+        obj.insert("temperature".to_string(), serde_json::json!(temp));
+        if is_ollama_native {
+            let opts = obj.entry("options").or_insert_with(|| serde_json::json!({}));
+            if let Some(o) = opts.as_object_mut() {
+                o.insert("temperature".to_string(), serde_json::json!(temp));
+            }
+        }
+    }
+
+    if let Some(rp) = settings.proxy_repeat_penalty {
+        obj.insert("repeat_penalty".to_string(), serde_json::json!(rp));
+        let opts = obj.entry("options").or_insert_with(|| serde_json::json!({}));
+        if let Some(o) = opts.as_object_mut() {
+            o.insert("repeat_penalty".to_string(), serde_json::json!(rp));
+        }
+    }
+
+    if let Some(ctx) = settings.proxy_num_ctx {
+        obj.insert("num_ctx".to_string(), serde_json::json!(ctx));
+        let opts = obj.entry("options").or_insert_with(|| serde_json::json!({}));
+        if let Some(o) = opts.as_object_mut() {
+            o.insert("num_ctx".to_string(), serde_json::json!(ctx));
+        }
+    }
+
+    if let Some(top_p) = settings.proxy_top_p {
+        obj.insert("top_p".to_string(), serde_json::json!(top_p));
+        let opts = obj.entry("options").or_insert_with(|| serde_json::json!({}));
+        if let Some(o) = opts.as_object_mut() {
+            o.insert("top_p".to_string(), serde_json::json!(top_p));
+        }
+    }
+
+    if let Some(top_k) = settings.proxy_top_k {
+        obj.insert("top_k".to_string(), serde_json::json!(top_k));
+        let opts = obj.entry("options").or_insert_with(|| serde_json::json!({}));
+        if let Some(o) = opts.as_object_mut() {
+            o.insert("top_k".to_string(), serde_json::json!(top_k));
+        }
+    }
+
+    if let Some(min_p) = settings.proxy_min_p {
+        obj.insert("min_p".to_string(), serde_json::json!(min_p));
+        let opts = obj.entry("options").or_insert_with(|| serde_json::json!({}));
+        if let Some(o) = opts.as_object_mut() {
+            o.insert("min_p".to_string(), serde_json::json!(min_p));
+        }
+    }
+
+    if let Some(num_predict) = settings.proxy_num_predict {
+        if !is_ollama_native {
+            obj.insert("max_tokens".to_string(), serde_json::json!(num_predict));
+        }
+        let opts = obj.entry("options").or_insert_with(|| serde_json::json!({}));
+        if let Some(o) = opts.as_object_mut() {
+            o.insert("num_predict".to_string(), serde_json::json!(num_predict));
+        }
+    }
+
+    if let Some(seed) = settings.proxy_seed {
+        obj.insert("seed".to_string(), serde_json::json!(seed));
+        let opts = obj.entry("options").or_insert_with(|| serde_json::json!({}));
+        if let Some(o) = opts.as_object_mut() {
+            o.insert("seed".to_string(), serde_json::json!(seed));
+        }
+    }
+
+    if let Some(ref think_mode) = settings.proxy_think_mode {
+        match think_mode.as_str() {
+            "off" => {
+                obj.insert("think".to_string(), serde_json::json!(false));
+                if !is_ollama_native {
+                    obj.insert("reasoning_effort".to_string(), serde_json::json!("low"));
+                }
+            }
+            "on" => {
+                obj.insert("think".to_string(), serde_json::json!(true));
+            }
+            "low" | "medium" | "high" => {
+                obj.insert("think".to_string(), serde_json::json!(think_mode));
+                if !is_ollama_native {
+                    obj.insert("reasoning_effort".to_string(), serde_json::json!(think_mode));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if settings.proxy_json_mode {
+        if is_ollama_native {
+            obj.insert("format".to_string(), serde_json::json!("json"));
+        } else {
+            obj.insert("response_format".to_string(), serde_json::json!({ "type": "json_object" }));
+        }
+    }
+
+    if let Some(ref ka) = settings.proxy_keep_alive {
+        let trimmed = ka.trim();
+        if !trimmed.is_empty() {
+            obj.insert("keep_alive".to_string(), serde_json::json!(trimmed));
+        }
+    }
+
+    if let Some(ref stops) = settings.proxy_stop_sequences {
+        let arr: Vec<String> = stops
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !arr.is_empty() {
+            obj.insert("stop".to_string(), serde_json::json!(arr));
+            let opts = obj.entry("options").or_insert_with(|| serde_json::json!({}));
+            if let Some(o) = opts.as_object_mut() {
+                o.insert("stop".to_string(), serde_json::json!(arr));
+            }
+        }
+    }
+
+    if settings.proxy_strip_tools {
+        obj.remove("tools");
+        obj.remove("tool_choice");
+    }
+
+    let custom_sys = settings
+        .proxy_system_prompt
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    if settings.proxy_replace_system_prompt || custom_sys.is_some() {
+        if let Some(msgs) = obj.get_mut("messages").and_then(|m| m.as_array_mut()) {
+            if settings.proxy_replace_system_prompt {
+                msgs.retain(|m| m.get("role").and_then(|r| r.as_str()) != Some("system"));
+            }
+            if let Some(sys_text) = custom_sys {
+                if let Some(first_sys) = msgs
+                    .iter_mut()
+                    .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("system"))
+                {
+                    let existing = first_sys
+                        .get("content")
+                        .and_then(|c| c.as_str())
+                        .unwrap_or("");
+                    let merged = if existing.is_empty() {
+                        sys_text.to_string()
+                    } else {
+                        format!("{}\n\n{}", existing, sys_text)
+                    };
+                    if let Some(m_obj) = first_sys.as_object_mut() {
+                        m_obj.insert("content".to_string(), serde_json::json!(merged));
+                    }
+                } else {
+                    msgs.insert(
+                        0,
+                        serde_json::json!({
+                            "role": "system",
+                            "content": sys_text
+                        }),
+                    );
+                }
+            }
+        }
+    }
+
+    serde_json::to_vec(&json).unwrap_or(body_bytes)
+}
+
 async fn dispatch_internal_http(
     state: Arc<ProxyState>,
     path: &str,
     body_bytes: Vec<u8>,
 ) -> Result<Vec<u8>, String> {
+    let body_bytes = if path == "/v1/chat/completions" {
+        let settings = state.settings.lock().await.get();
+        apply_proxy_inference_overrides(body_bytes, path, &settings)
+    } else {
+        body_bytes
+    };
+
     let mut is_connected = false;
     {
         let client_state = state.p2p_client.lock().await;
@@ -970,6 +1168,13 @@ async fn dispatch_internal_stream(
     let path = path.to_string();
 
     tokio::spawn(async move {
+        let body_bytes = if path == "/v1/chat/completions" {
+            let settings = state.settings.lock().await.get();
+            apply_proxy_inference_overrides(body_bytes, &path, &settings)
+        } else {
+            body_bytes
+        };
+
         let mut is_connected = false;
         {
             let client_state = state.p2p_client.lock().await;
