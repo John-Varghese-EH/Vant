@@ -43,9 +43,15 @@ Vant solves this by splitting the workload across two machines you already own:
 <br />
 
 <div align="center">
-  <img src="docs/screenshots/vant-ui.png" alt="Vant Desktop User Interface" width="100%" style="border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.1);" />
-  <p><em>Vant Desktop Interface: unified terminal, host telemetry, one-click agent launcher, and model alias manager.</em></p>
+  <img src="docs/screenshots/vant-ui.png" alt="Vant Host Console Overview" width="100%" style="border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.1);" />
+  <p><em>Vant Host Console: Quick Connect, Cloudflare Tunnel Hub, live host telemetry, and active sessions.</em></p>
 </div>
+
+| Setup & Role Selection | Distributed LAN Cluster (`prima.cpp`) |
+|:---:|:---:|
+| <img src="docs/screenshots/vant-setup.png" alt="Vant Setup Wizard" width="100%" /> | <img src="docs/screenshots/vant-cluster.png" alt="Vant Distributed LAN Cluster" width="100%" /> |
+| **Client Studio (Chat)** | **Local Runtime & Coding Agent Integrations** |
+| <img src="docs/screenshots/vant-client.png" alt="Vant Client Studio" width="100%" /> | <img src="docs/screenshots/vant-integrations.png" alt="Vant Integrations & Proxy" width="100%" /> |
 
 ---
 

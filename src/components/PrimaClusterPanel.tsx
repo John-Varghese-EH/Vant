@@ -58,9 +58,10 @@ export const PrimaClusterPanel: React.FC = () => {
   const refreshEnv = useCallback(async () => {
     try {
       const detected = await primaDetectEnvironment(config.port);
+      if (!detected) return;
       setEnv(detected);
       setConfig(prev => {
-        if (prev.nodes.length > 0 && prev.nodes[0].ip === '192.168.1.2' && detected.local_ip !== '127.0.0.1') {
+        if (prev.nodes.length > 0 && prev.nodes[0].ip === '192.168.1.2' && detected.local_ip && detected.local_ip !== '127.0.0.1') {
           const updated = [...prev.nodes];
           updated[0] = { ...updated[0], ip: detected.local_ip };
           return { ...prev, nodes: updated };

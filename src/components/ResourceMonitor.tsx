@@ -201,15 +201,15 @@ export function ResourceMonitor() {
                 <span>CPU Load</span>
               </div>
               <span className="text-mono font-bold text-[var(--gc-text)] text-xs">
-                {stats.cpu_usage_percent.toFixed(1)}%
+                {(stats.cpu_usage_percent ?? 0).toFixed(1)}%
               </span>
             </div>
             <div className="progress-container">
               <div
                 className="progress-bar"
                 style={{
-                  width: `${Math.min(100, Math.max(0, stats.cpu_usage_percent))}%`,
-                  backgroundColor: getProgressColor(stats.cpu_usage_percent),
+                  width: `${Math.min(100, Math.max(0, stats.cpu_usage_percent ?? 0))}%`,
+                  backgroundColor: getProgressColor(stats.cpu_usage_percent ?? 0),
                 }}
               />
             </div>
@@ -223,7 +223,7 @@ export function ResourceMonitor() {
                 <span>System RAM</span>
               </div>
               <span className="text-mono font-bold text-[var(--gc-text)] text-xs">
-                {(stats.used_memory_mb / 1024).toFixed(1)} / {(stats.total_memory_mb / 1024).toFixed(1)} GB
+                {((stats.used_memory_mb ?? 0) / 1024).toFixed(1)} / {((stats.total_memory_mb ?? 0) / 1024).toFixed(1)} GB
               </span>
             </div>
             <div className="progress-container">

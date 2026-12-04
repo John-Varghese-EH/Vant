@@ -34,22 +34,30 @@ async function safeInvoke<T>(cmd: string, args?: any): Promise<T> {
   if (!isTauri) {
     console.warn(`[Vant Web Preview] Mocking IPC invoke for: ${cmd}`);
     if (cmd === 'get_api_proxy_status') {
-      return { running: false, port: 0, endpoint: '' } as unknown as T;
+      return { running: false, port: 11434, endpoint: 'http://localhost:11434' } as unknown as T;
     }
     if (cmd === 'get_ollama_status') {
       return { installed: true, running: false, models: [] } as unknown as T;
     }
     if (cmd === 'get_host_sys_stats') {
       return {
-        cpu_percent: 8.5,
-        memory_used_mb: 4096,
-        memory_total_mb: 16384,
-        memory_percent: 25.0,
-        gpu_percent: null,
-        gpu_vram_used_mb: null,
-        gpu_vram_total_mb: null,
+        cpu_usage_percent: 12.4,
+        cpu_brand: 'Desktop CPU',
+        cpu_cores: 16,
+        total_memory_mb: 32768,
+        used_memory_mb: 8192,
+        total_swap_mb: 4096,
+        used_swap_mb: 0,
+        uptime_seconds: 86400,
+        os_name: 'Linux',
+        host_name: 'vant-host',
         gpu_name: null,
-        gpu_temp_c: null,
+        gpu_vram_total_mb: null,
+        gpu_vram_used_mb: null,
+        gpu_temp_celsius: null,
+        gpu_utilization_percent: null,
+        accelerators: [],
+        is_remote: false,
       } as unknown as T;
     }
     if (cmd === 'get_pairing_code' || cmd === 'get_active_pairing_link') {
@@ -99,6 +107,30 @@ async function safeInvoke<T>(cmd: string, args?: any): Promise<T> {
         api_proxy_enabled: false,
         api_proxy_port: 11434,
         api_proxy_key: null,
+      } as unknown as T;
+    }
+    if (cmd === 'prima_detect_environment') {
+      return {
+        os: 'linux',
+        native_supported: true,
+        llama_server_path: null,
+        llama_cli_path: null,
+        has_cuda: true,
+        has_docker: true,
+        has_build_tools: true,
+        head_running: false,
+        server_healthy: false,
+        loaded_models: [],
+        local_ip: '192.168.1.42',
+      } as unknown as T;
+    }
+    if (cmd === 'prima_generate_cluster_plan') {
+      return {
+        world_size: 1,
+        master_ip: '192.168.1.42',
+        api_endpoint: 'http://192.168.1.42:8080/v1',
+        commands: [],
+        install_script: '',
       } as unknown as T;
     }
     return undefined as unknown as T;
