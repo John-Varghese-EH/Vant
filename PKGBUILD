@@ -6,7 +6,7 @@ pkgrel=1
 pkgdesc="Encrypted P2P Distributed GPU & AI Compute Mesh"
 arch=('x86_64' 'aarch64')
 url="https://github.com/John-Varghese-EH/Vant"
-license=('GPL-3.0-or-later')
+license=('Apache-2.0')
 depends=(
   'webkit2gtk-4.1'
   'gtk3'
@@ -36,8 +36,6 @@ _find_src_dir() {
     echo "$srcdir/$pkgname-$_srcver"
   elif [ -d "$srcdir/Vant-$_srcver" ]; then
     echo "$srcdir/Vant-$_srcver"
-  elif [ -d "$srcdir/GhostCompute-$_srcver" ]; then
-    echo "$srcdir/GhostCompute-$_srcver"
   else
     find "$srcdir" -maxdepth 1 -mindepth 1 -type d | head -n 1
   fi

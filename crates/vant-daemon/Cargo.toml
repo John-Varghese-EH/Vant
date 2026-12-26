@@ -1,0 +1,24 @@
+[package]
+name = "vant-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Headless vantd background daemon (zero GUI dependencies)"
+
+[[bin]]
+name = "vantd"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+env_logger.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+vant-core.workspace = true
+vant-net.workspace = true
+vant-proxy.workspace = true
+vant-runtime.workspace = true

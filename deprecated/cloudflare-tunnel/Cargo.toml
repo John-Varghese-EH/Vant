@@ -1,0 +1,21 @@
+[package]
+name = "vant-legacy-cloudflare"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["John Varghese (J0X) <https://github.com/John-Varghese-EH>"]
+description = "Archived legacy cloudflared WebSocket tunnel transport for Vant (isolated from core workspace)"
+
+# Keep this deprecated crate completely isolated from the root Cargo workspace.
+[workspace]
+
+[dependencies]
+async-trait = "0.1"
+flate2 = "1.0"
+log = "0.4"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+tar = "0.4"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+vant-core = { path = "../../crates/vant-core" }
+vant-net = { path = "../../crates/vant-net" }

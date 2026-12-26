@@ -1,0 +1,22 @@
+[package]
+name = "vant-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Transport abstraction (iroh P2P QUIC, Noise/WebSocket, and mDNS discovery) for Vant"
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+iroh.workspace = true
+log.workspace = true
+mdns-sd.workspace = true
+postcard.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+url.workspace = true
+vant-core.workspace = true

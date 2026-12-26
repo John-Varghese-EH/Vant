@@ -1,0 +1,17 @@
+# Production Named Cloudflare Tunnel Template for Vant Legacy Transport
+# Replace <TUNNEL_UUID> and <DOMAIN> before deploying.
+tunnel: <TUNNEL_UUID>
+credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
+
+# Prefer HTTP/2 over TLS when UDP/QUIC is blocked by corporate firewalls.
+protocol: http2
+
+ingress:
+  - hostname: vant-host.<DOMAIN>
+    service: http://127.0.0.1:8384
+    originRequest:
+      noTLSVerify: false
+      connectTimeout: 15s
+      keepAliveTimeout: 90s
+      keepAliveConnections: 32
+  - service: http_status:404

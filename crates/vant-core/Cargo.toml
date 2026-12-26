@@ -1,0 +1,26 @@
+[package]
+name = "vant-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Cryptographic identity, Noise-XX transport, SAS pairing, scoped tokens, and policy engine for Vant"
+
+[dependencies]
+base64.workspace = true
+blake2.workspace = true
+chrono.workspace = true
+ed25519-dalek.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+hostname.workspace = true
+keyring.workspace = true
+log.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+snow.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+uuid.workspace = true

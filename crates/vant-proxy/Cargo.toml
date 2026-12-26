@@ -1,0 +1,23 @@
+[package]
+name = "vant-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Localhost API gateway (Ollama/OpenAI/Anthropic) with DNS rebinding and route-allowlist hardening for Vant"
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tower-http.workspace = true
+vant-core.workspace = true
+
+[dev-dependencies]
+tower.workspace = true

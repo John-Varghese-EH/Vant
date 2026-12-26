@@ -258,7 +258,7 @@ pub fn build_catalog() -> Vec<ServiceRecipe> {
             compose_template: Some(r#"services:
   prima-cpp:
     image: lizonghango00o1/prima.cpp:1.0.2-cuda
-    container_name: ghostcompute-prima-cpp
+    container_name: vant-prima-cpp
     network_mode: host
     volumes:
       - ./data/prima/models:/root/prima.cpp/download

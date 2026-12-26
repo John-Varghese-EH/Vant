@@ -16,7 +16,7 @@ fn main() {
             }
         };
 
-        let result = rt.block_on(ghost_compute_lib::cli::CliHandler::handle(args));
+        let result = rt.block_on(vant_desktop_lib::cli::CliHandler::handle(args));
         match result {
             Ok(()) => std::process::exit(0),
             Err(err) => {
@@ -30,5 +30,5 @@ fn main() {
     // mdns_sd v0.11 logs normal unregister packets at ERROR level via `error!("UnregisterResend from {}", ...)`
     builder.filter_module("mdns_sd::service_daemon", log::LevelFilter::Off);
     let _ = builder.try_init();
-    ghost_compute_lib::run()
+    vant_desktop_lib::run()
 }

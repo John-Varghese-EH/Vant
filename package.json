@@ -1,10 +1,11 @@
 {
   "name": "vant",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
+  "license": "Apache-2.0",
   "author": "John Varghese (J0X) <https://github.com/John-Varghese-EH | LinkedIn: /in/John--Varghese/>",
-  "description": "Vant - Apple-grade P2P Distributed GPU & AI Compute Mesh",
+  "description": "Vant - Zero-VPN, Scoped Remote GPU Sharing and Coding-Agent Gateway",
   "homepage": "https://github.com/John-Varghese-EH/Vant",
   "scripts": {
     "dev": "vite",
