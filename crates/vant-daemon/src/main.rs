@@ -24,6 +24,14 @@ struct Args {
     #[arg(long, default_value_t = 0)]
     gateway_port: u16,
 
+    /// Per-request inference timeout in seconds
+    #[arg(long, default_value_t = 300)]
+    inference_timeout: u64,
+
+    /// Allow cloud-routed Ollama tags even if OLLAMA_NO_CLOUD is unset
+    #[arg(long, default_value_t = false)]
+    allow_cloud_fallback: bool,
+
     /// Inference backend kind (ollama, vllm, sglang, llama-server, rpc-split)
     #[arg(long, default_value = "ollama")]
     backend: String,
@@ -128,13 +136,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut gateway = GatewayServer::new();
     let mut active_gateway_port = 0u16;
     if args.gateway_port > 0 {
+        let local_api_key = vant_proxy::security::load_or_create_local_api_key(Some(&data_dir))?;
+        let timeout = Duration::from_secs(args.inference_timeout);
         let gw_state = Arc::new(GatewayState {
             policy: AccessPolicy::default(),
-            api_key: None,
-            upstream: Arc::new(HttpUpstreamClient::new(backend_cfg.base_url())),
+            listen_port: args.gateway_port,
+            local_api_key,
+            inference_timeout: timeout,
+            keepalive_interval: Duration::from_secs(15),
+            upstream: Arc::new(HttpUpstreamClient::new(backend_cfg.base_url(), timeout)),
         });
         active_gateway_port = gateway.start(args.gateway_port, gw_state).await?;
-        log::info!("vantd localhost gateway active on 127.0.0.1:{}", active_gateway_port);
+        log::info!(
+            "vantd hardened localhost gateway active on 127.0.0.1:{} (allow_cloud_fallback={})",
+            active_gateway_port,
+            args.allow_cloud_fallback
+        );
     }
 
     let status = DaemonStatus {

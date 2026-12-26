@@ -1,18 +1,25 @@
+pub mod host_filter;
+pub mod iroh_tunnel;
+pub mod security;
+pub mod translate;
+
 use async_trait::async_trait;
 use axum::{
     body::Body,
     extract::{Path, Request, State},
     http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode},
-    middleware::{self, Next},
+    middleware,
     response::IntoResponse,
     routing::any,
     Router,
 };
+use security::{localhost_security_middleware, SecurityConfig};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use std::time::Duration;
 use thiserror::Error;
 use tokio::sync::oneshot;
-use tower_http::cors::{Any, CorsLayer};
+use translate::{anthropic_to_openai_request, openai_to_anthropic_response, AnthropicSseTranslator};
 use vant_core::AccessPolicy;
 
 #[derive(Debug, Error)]
@@ -27,7 +34,9 @@ pub enum ProxyError {
 pub struct GatewayConfig {
     pub listen_port: u16,
     pub upstream_base_url: String,
-    pub api_key: Option<String>,
+    pub local_api_key: String,
+    pub inference_timeout_secs: u64,
+    pub keepalive_interval_secs: u64,
     pub policy: AccessPolicy,
 }
 
@@ -36,7 +45,9 @@ impl Default for GatewayConfig {
         Self {
             listen_port: 11434,
             upstream_base_url: "http://127.0.0.1:11435".to_string(),
-            api_key: None,
+            local_api_key: security::generate_local_api_key(),
+            inference_timeout_secs: 300,
+            keepalive_interval_secs: 15,
             policy: AccessPolicy::default(),
         }
     }
@@ -65,10 +76,14 @@ pub struct HttpUpstreamClient {
 }
 
 impl HttpUpstreamClient {
-    pub fn new(base_url: impl Into<String>) -> Self {
+    pub fn new(base_url: impl Into<String>, timeout: Duration) -> Self {
+        let client = reqwest::Client::builder()
+            .timeout(timeout)
+            .build()
+            .unwrap_or_default();
         Self {
             base_url: base_url.into().trim_end_matches('/').to_string(),
-            client: reqwest::Client::new(),
+            client,
         }
     }
 }
@@ -88,7 +103,12 @@ impl UpstreamClient for HttpUpstreamClient {
         let mut builder = self.client.request(req_method, &url);
         for (k, v) in headers {
             let kl = k.to_lowercase();
-            if kl != "host" && kl != "content-length" && kl != "connection" {
+            if kl != "host"
+                && kl != "content-length"
+                && kl != "connection"
+                && kl != "authorization"
+                && kl != "x-api-key"
+            {
                 builder = builder.header(k, v);
             }
         }
@@ -122,100 +142,27 @@ impl UpstreamClient for HttpUpstreamClient {
 #[derive(Clone)]
 pub struct GatewayState {
     pub policy: AccessPolicy,
-    pub api_key: Option<String>,
+    pub listen_port: u16,
+    pub local_api_key: String,
+    pub inference_timeout: Duration,
+    pub keepalive_interval: Duration,
     pub upstream: Arc<dyn UpstreamClient>,
 }
 
-/// Validates Host headers to block DNS rebinding attacks against 127.0.0.1.
-pub fn is_allowed_localhost_host(host_header: &str) -> bool {
-    let trimmed = host_header.trim().to_ascii_lowercase();
-    if trimmed.is_empty() {
-        return false;
-    }
-
-    let hostname = if trimmed.starts_with('[') {
-        match trimmed.split(']').next() {
-            Some(bracketed) => format!("{}]", bracketed),
-            None => return false,
-        }
-    } else {
-        trimmed.split(':').next().unwrap_or("").to_string()
-    };
-
-    hostname == "localhost"
-        || hostname == "127.0.0.1"
-        || hostname == "[::1]"
-        || hostname.ends_with(".localhost")
-}
-
-async fn localhost_hardening_middleware(
-    State(state): State<Arc<GatewayState>>,
-    req: Request,
-    next: Next,
-) -> impl IntoResponse {
-    // 1. DNS Rebinding Guard: reject non-loopback Host headers
-    if let Some(host_val) = req.headers().get(header::HOST).and_then(|v| v.to_str().ok()) {
-        if !is_allowed_localhost_host(host_val) {
-            return (
-                StatusCode::FORBIDDEN,
-                "Rejected non-localhost Host header (DNS rebinding protection)",
-            )
-                .into_response();
-        }
-    }
-
-    // 2. Strict Inference-Route Allowlisting (no implicit admin trust on loopback)
-    let path = req.uri().path();
-    if state.policy.check_route_allowed(path).is_err() {
-        return (
-            StatusCode::NOT_FOUND,
-            "Route is not in the Vant inference allowlist",
-        )
-            .into_response();
-    }
-
-    // 3. Optional API key validation
-    if let Some(expected) = &state.api_key {
-        if !expected.is_empty() {
-            let auth = req
-                .headers()
-                .get(header::AUTHORIZATION)
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("");
-            let x_api_key = req
-                .headers()
-                .get("x-api-key")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("");
-            let provided = auth
-                .strip_prefix("Bearer ")
-                .or_else(|| auth.strip_prefix("bearer "))
-                .unwrap_or(x_api_key)
-                .trim();
-
-            if provided != expected {
-                return (StatusCode::UNAUTHORIZED, "Invalid API key").into_response();
-            }
-        }
-    }
-
-    next.run(req).await
-}
-
 pub fn build_router(state: Arc<GatewayState>) -> Router {
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+    let sec_cfg = Arc::new(SecurityConfig {
+        listen_port: state.listen_port,
+        local_api_key: state.local_api_key.clone(),
+        policy: state.policy.clone(),
+    });
 
     Router::new()
         .route("/", any(root_handler))
         .route("/{*path}", any(wildcard_handler))
         .layer(middleware::from_fn_with_state(
-            state.clone(),
-            localhost_hardening_middleware,
+            sec_cfg,
+            localhost_security_middleware,
         ))
-        .layer(cors)
         .with_state(state)
 }
 
@@ -223,7 +170,7 @@ async fn root_handler(State(_state): State<Arc<GatewayState>>) -> impl IntoRespo
     (
         StatusCode::OK,
         [(header::CONTENT_TYPE, "text/plain")],
-        "Vant Local Gateway",
+        "Vant Hardened Local Gateway",
     )
 }
 
@@ -263,12 +210,19 @@ async fn wildcard_handler(
         }
     };
 
-    match state
-        .upstream
-        .forward(&method, &full_path, &headers_vec, body_bytes)
-        .await
+    if full_path == "/v1/messages" && method == "POST" {
+        return handle_anthropic_gateway(state, headers_vec, body_bytes).await;
+    }
+
+    match tokio::time::timeout(
+        state.inference_timeout,
+        state
+            .upstream
+            .forward(&method, &full_path, &headers_vec, body_bytes),
+    )
+    .await
     {
-        Ok(resp) => {
+        Ok(Ok(resp)) => {
             let status = StatusCode::from_u16(resp.status).unwrap_or(StatusCode::OK);
             let mut out_headers = HeaderMap::new();
             for (k, v) in resp.headers {
@@ -281,8 +235,80 @@ async fn wildcard_handler(
             }
             (status, out_headers, Body::from(resp.body)).into_response()
         }
-        Err(e) => (StatusCode::BAD_GATEWAY, e.to_string()).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_GATEWAY, e.to_string()).into_response(),
+        Err(_) => (StatusCode::GATEWAY_TIMEOUT, "Inference request timed out").into_response(),
     }
+}
+
+async fn handle_anthropic_gateway(
+    state: Arc<GatewayState>,
+    headers_vec: Vec<(String, String)>,
+    body_bytes: Vec<u8>,
+) -> axum::response::Response {
+    let Ok(anthropic_req) = serde_json::from_slice::<serde_json::Value>(&body_bytes) else {
+        return (StatusCode::BAD_REQUEST, "Invalid Anthropic JSON").into_response();
+    };
+    let orig_model = anthropic_req
+        .get("model")
+        .and_then(|m| m.as_str())
+        .unwrap_or("unknown")
+        .to_string();
+    let is_stream = anthropic_req
+        .get("stream")
+        .and_then(|s| s.as_bool())
+        .unwrap_or(false);
+
+    let oa_req = match anthropic_to_openai_request(&anthropic_req, None) {
+        Ok(v) => v,
+        Err(e) => return (StatusCode::BAD_REQUEST, e).into_response(),
+    };
+    let oa_bytes = serde_json::to_vec(&oa_req).unwrap_or_default();
+
+    let mut fwd_headers = headers_vec;
+    fwd_headers.push(("content-type".to_string(), "application/json".to_string()));
+
+    let resp = match tokio::time::timeout(
+        state.inference_timeout,
+        state
+            .upstream
+            .forward("POST", "/v1/chat/completions", &fwd_headers, oa_bytes),
+    )
+    .await
+    {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => return (StatusCode::BAD_GATEWAY, e.to_string()).into_response(),
+        Err(_) => return (StatusCode::GATEWAY_TIMEOUT, "Inference timed out").into_response(),
+    };
+
+    if !is_stream {
+        let oa_json: serde_json::Value = serde_json::from_slice(&resp.body).unwrap_or_default();
+        let out = openai_to_anthropic_response(&orig_model, &oa_json);
+        return (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            out.to_string(),
+        )
+            .into_response();
+    }
+
+    let raw_text = String::from_utf8_lossy(&resp.body).to_string();
+    let mut translator = AnthropicSseTranslator::new(orig_model);
+    let mut sse_chunks: Vec<String> = Vec::new();
+    for line in raw_text.lines() {
+        sse_chunks.extend(translator.feed_line(line));
+    }
+    sse_chunks.extend(translator.finish());
+    let sse_body = sse_chunks.join("");
+
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/event-stream; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        sse_body,
+    )
+        .into_response()
 }
 
 pub struct GatewayServer {
@@ -349,17 +375,32 @@ mod tests {
     use super::*;
     use tower::ServiceExt;
 
-    struct EchoUpstream;
+    struct MockOpenAiUpstream;
 
     #[async_trait]
-    impl UpstreamClient for EchoUpstream {
+    impl UpstreamClient for MockOpenAiUpstream {
         async fn forward(
             &self,
             _method: &str,
             path: &str,
             _headers: &[(String, String)],
-            _body: Vec<u8>,
+            body: Vec<u8>,
         ) -> Result<UpstreamResponse, ProxyError> {
+            if path == "/v1/chat/completions" {
+                let req: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+                let is_stream = req.get("stream").and_then(|s| s.as_bool()).unwrap_or(false);
+                if is_stream {
+                    let sse = concat!(
+                        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"bash\",\"arguments\":\"{\\\"cmd\\\":\\\"ls\\\"}\"}}]}}]}\n\n",
+                        "data: [DONE]\n\n"
+                    );
+                    return Ok(UpstreamResponse {
+                        status: 200,
+                        headers: vec![("content-type".to_string(), "text/event-stream".to_string())],
+                        body: sse.as_bytes().to_vec(),
+                    });
+                }
+            }
             Ok(UpstreamResponse {
                 status: 200,
                 headers: vec![("content-type".to_string(), "application/json".to_string())],
@@ -370,52 +411,91 @@ mod tests {
         }
     }
 
-    fn test_app(api_key: Option<String>) -> Router {
+    fn test_gateway() -> (Router, String) {
+        let key = security::generate_local_api_key();
         let state = Arc::new(GatewayState {
             policy: AccessPolicy::default(),
-            api_key,
-            upstream: Arc::new(EchoUpstream),
+            listen_port: 11434,
+            local_api_key: key.clone(),
+            inference_timeout: Duration::from_secs(30),
+            keepalive_interval: Duration::from_secs(15),
+            upstream: Arc::new(MockOpenAiUpstream),
         });
-        build_router(state)
-    }
-
-    #[test]
-    fn localhost_host_header_validation() {
-        assert!(is_allowed_localhost_host("127.0.0.1:11434"));
-        assert!(is_allowed_localhost_host("localhost:11434"));
-        assert!(is_allowed_localhost_host("[::1]:11434"));
-        assert!(is_allowed_localhost_host("app.localhost"));
-        assert!(!is_allowed_localhost_host("evil.attacker.com:11434"));
-        assert!(!is_allowed_localhost_host("127.0.0.1.evil.com"));
-        assert!(!is_allowed_localhost_host(""));
+        (build_router(state), key)
     }
 
     #[tokio::test]
-    async fn blocks_dns_rebinding_and_unlisted_routes() {
-        let app = test_app(None);
+    async fn enforces_dns_rebinding_csrf_auth_and_anthropic_sse_translation() {
+        let (app, key) = test_gateway();
 
-        let rebind_req = Request::builder()
+        // 1. DNS rebinding test: Host: evil.com -> 403 Forbidden
+        let rebind = Request::builder()
             .uri("/v1/models")
-            .header("host", "attacker.example:11434")
+            .header("host", "evil.com")
+            .header("authorization", format!("Bearer {}", key))
             .body(Body::empty())
             .unwrap();
-        let res = app.clone().oneshot(rebind_req).await.unwrap();
-        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+        assert_eq!(app.clone().oneshot(rebind).await.unwrap().status(), StatusCode::FORBIDDEN);
 
-        let admin_req = Request::builder()
-            .uri("/admin/shutdown")
+        // 2. Browser CSRF test: Origin: https://evil.com -> 403 Forbidden
+        let csrf = Request::builder()
+            .uri("/v1/models")
+            .header("host", "127.0.0.1:11434")
+            .header("origin", "https://evil.com")
+            .header("authorization", format!("Bearer {}", key))
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(app.clone().oneshot(csrf).await.unwrap().status(), StatusCode::FORBIDDEN);
+
+        // 3. Auth test: missing or invalid bearer token -> 401 Unauthorized
+        let unauth = Request::builder()
+            .uri("/v1/models")
             .header("host", "127.0.0.1:11434")
             .body(Body::empty())
             .unwrap();
-        let res = app.clone().oneshot(admin_req).await.unwrap();
-        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        assert_eq!(app.clone().oneshot(unauth).await.unwrap().status(), StatusCode::UNAUTHORIZED);
 
-        let ok_req = Request::builder()
-            .uri("/v1/models")
+        // 4. Route allowlist test: /api/create or /api/delete -> 403 Forbidden
+        let mutated = Request::builder()
+            .method("POST")
+            .uri("/api/create")
             .header("host", "127.0.0.1:11434")
-            .body(Body::empty())
+            .header("authorization", format!("Bearer {}", key))
+            .body(Body::from("{}"))
             .unwrap();
-        let res = app.oneshot(ok_req).await.unwrap();
+        assert_eq!(app.clone().oneshot(mutated).await.unwrap().status(), StatusCode::FORBIDDEN);
+
+        // 5. Streaming translation test: Anthropic /v1/messages SSE with tool_use
+        let msg_req = Request::builder()
+            .method("POST")
+            .uri("/v1/messages")
+            .header("host", "127.0.0.1:11434")
+            .header("authorization", format!("Bearer {}", key))
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::json!({
+                    "model": "claude-sonnet-4-5",
+                    "max_tokens": 512,
+                    "stream": true,
+                    "tools": [{
+                        "name": "bash",
+                        "description": "Run command",
+                        "input_schema": { "type": "object" }
+                    }],
+                    "messages": [{ "role": "user", "content": "list files" }]
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        let res = app.oneshot(msg_req).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(res.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains("event: message_start"));
+        assert!(text.contains("\"type\":\"tool_use\""));
+        assert!(text.contains("\"type\":\"input_json_delta\""));
+        assert!(text.contains("\"stop_reason\":\"tool_use\""));
     }
 }

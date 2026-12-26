@@ -4,12 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Localhost API gateway (Ollama/OpenAI/Anthropic) with DNS rebinding and route-allowlist hardening for Vant"
+description = "Hardened localhost API gateway (Ollama/OpenAI/Anthropic) and iroh QUIC tunnel proxy for Vant"
 
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
+base64.workspace = true
 futures-util.workspace = true
+iroh.workspace = true
+log.workspace = true
+postcard.workspace = true
+rand.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -17,7 +22,10 @@ thiserror.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 tower-http.workspace = true
+uuid.workspace = true
 vant-core.workspace = true
+vant-net.workspace = true
 
 [dev-dependencies]
+chrono.workspace = true
 tower.workspace = true

@@ -4,11 +4,22 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Inference backend manager (Ollama, vLLM, SGLang, llama-server, RPC split) for Vant"
+description = "Multi-runtime inference backend manager, quota enforcement, and split-compute RPC over iroh for Vant"
 
 [dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+iroh.workspace = true
+log.workspace = true
+postcard.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sysinfo.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+vant-core.workspace = true
+vant-net.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
