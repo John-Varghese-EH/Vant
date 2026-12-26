@@ -83,7 +83,8 @@ impl ScopedToken {
         let sig_bytes = URL_SAFE_NO_PAD
             .decode(sig_b64)
             .map_err(|_| TokenError::InvalidEncoding)?;
-        let signature = Signature::from_slice(&sig_bytes).map_err(|_| TokenError::InvalidSignature)?;
+        let signature =
+            Signature::from_slice(&sig_bytes).map_err(|_| TokenError::InvalidSignature)?;
         verifying_key
             .verify(payload_b64.as_bytes(), &signature)
             .map_err(|_| TokenError::InvalidSignature)?;
@@ -194,7 +195,8 @@ impl AccessToken {
         let sig_bytes = URL_SAFE_NO_PAD
             .decode(sig_b64)
             .map_err(|_| TokenError::InvalidEncoding)?;
-        let signature = Signature::from_slice(&sig_bytes).map_err(|_| TokenError::InvalidSignature)?;
+        let signature =
+            Signature::from_slice(&sig_bytes).map_err(|_| TokenError::InvalidSignature)?;
         verifying_key
             .verify(payload_b64.as_bytes(), &signature)
             .map_err(|_| TokenError::InvalidSignature)?;
@@ -360,7 +362,9 @@ mod tests {
         let verified = AccessToken::verify(&decoded_invite.token, &vk, Some(&store)).unwrap();
         assert_eq!(verified.claims.max_concurrent, 4);
 
-        let rotated = verified.rotate(&id.signing_key, Duration::hours(1)).unwrap();
+        let rotated = verified
+            .rotate(&id.signing_key, Duration::hours(1))
+            .unwrap();
         assert_eq!(rotated.claims.token_id, verified.claims.token_id);
 
         store.revoke(&verified.claims.token_id).unwrap();

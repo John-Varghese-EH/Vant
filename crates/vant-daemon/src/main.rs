@@ -1,13 +1,19 @@
+pub mod ipc;
+
 use clap::Parser;
+use ipc::{default_ipc_endpoint, spawn_ipc_server, DaemonIpcContext};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::RwLock;
-use vant_core::{AccessPolicy, NodeIdentity, RevocationStore, SessionManager};
+use tokio::sync::{watch, RwLock};
+use vant_core::{
+    init_otel_tracing, spawn_prometheus_server, AccessPolicy, AuditLogger, MetricsRegistry,
+    NodeIdentity, RevocationStore, SessionManager, SystemPolicy,
+};
 use vant_net::{serve_iroh_connections, IrohConfig, IrohTransport, RelayConfig};
 use vant_proxy::{GatewayServer, GatewayState, HttpUpstreamClient};
-use vant_runtime::{BackendConfig, BackendKind, RuntimeManager};
+use vant_runtime::{BackendConfig, BackendKind, BackendRegistry, RuntimeManager};
 
 #[derive(Parser, Debug)]
 #[command(name = "vantd", version, about = "Vant headless GPU sharing daemon")]
@@ -32,7 +38,7 @@ struct Args {
     #[arg(long, default_value_t = false)]
     allow_cloud_fallback: bool,
 
-    /// Inference backend kind (ollama, vllm, sglang, llama-server, rpc-split)
+    /// Inference backend kind (ollama, vllm, sglang, llama-server, lm-studio, rpc-split)
     #[arg(long, default_value = "ollama")]
     backend: String,
 
@@ -43,6 +49,22 @@ struct Args {
     /// Data directory for identity keys, revocations, and daemon status
     #[arg(long)]
     data_dir: Option<PathBuf>,
+
+    /// Optional Unix socket / Named pipe path for local IPC
+    #[arg(long)]
+    ipc_socket: Option<PathBuf>,
+
+    /// Optional NDJSON audit log file path
+    #[arg(long)]
+    audit_log: Option<PathBuf>,
+
+    /// Optional OpenTelemetry OTLP gRPC endpoint
+    #[arg(long)]
+    otlp_endpoint: Option<String>,
+
+    /// Optional Prometheus /metrics port bound strictly to 127.0.0.1 (0 to disable)
+    #[arg(long, default_value_t = 0)]
+    metrics_port: u16,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,19 +88,30 @@ fn default_data_dir() -> PathBuf {
     home.join(".vant")
 }
 
-fn parse_relay_config(raw: &str) -> RelayConfig {
+fn parse_relay_config(raw: &str, policy: &SystemPolicy) -> RelayConfig {
     let trimmed = raw.trim();
-    if trimmed.eq_ignore_ascii_case("disabled") || trimmed.eq_ignore_ascii_case("none") {
-        RelayConfig::Disabled
-    } else if trimmed.eq_ignore_ascii_case("default") || trimmed.is_empty() {
-        RelayConfig::Default
+    let cli_disabled =
+        trimmed.eq_ignore_ascii_case("disabled") || trimmed.eq_ignore_ascii_case("none");
+    let cli_urls = if cli_disabled || trimmed.eq_ignore_ascii_case("default") || trimmed.is_empty()
+    {
+        None
     } else {
-        let urls = trimmed
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
+        Some(
+            trimmed
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect(),
+        )
+    };
+
+    let (disabled, effective_urls) = policy.resolve_relays(cli_urls, cli_disabled);
+    if disabled {
+        RelayConfig::Disabled
+    } else if let Some(urls) = effective_urls {
         RelayConfig::Custom(urls)
+    } else {
+        RelayConfig::Default
     }
 }
 
@@ -87,8 +120,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let args = Args::parse();
 
+    let _otel_provider = init_otel_tracing(args.otlp_endpoint.as_deref());
+    let policy = SystemPolicy::load_default();
+    let effective_allow_cloud = if policy.block_cloud_fallback {
+        log::warn!("[Policy] Enterprise MDM policy enforced block_cloud_fallback=true");
+        false
+    } else {
+        args.allow_cloud_fallback
+    };
+
     let data_dir = args.data_dir.unwrap_or_else(default_data_dir);
     std::fs::create_dir_all(&data_dir)?;
+
+    let audit = Arc::new(match args.audit_log {
+        Some(ref p) => AuditLogger::open(p)?,
+        None => AuditLogger::disabled(),
+    });
+    let metrics = Arc::new(MetricsRegistry::new());
+    if args.metrics_port > 0 {
+        spawn_prometheus_server(args.metrics_port, metrics.clone()).await?;
+        log::info!(
+            "Prometheus /metrics bound strictly to 127.0.0.1:{}",
+            args.metrics_port
+        );
+    }
 
     let identity = Arc::new(NodeIdentity::load_or_create(Some(&data_dir))?);
     let backend_kind = BackendKind::from_name(&args.backend);
@@ -108,7 +163,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    let relay_cfg = parse_relay_config(&args.relay);
+    let relay_cfg = parse_relay_config(&args.relay, &policy);
     let iroh_cfg = IrohConfig {
         relay: relay_cfg.clone(),
         lan_discovery: args.lan_discovery,
@@ -130,8 +185,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  LAN mDNS:   {}", args.lan_discovery);
 
     let revocations_path = data_dir.join("revoked_tokens.json");
-    let revocations = Arc::new(RwLock::new(RevocationStore::load_or_create(&revocations_path)?));
+    let revocations = Arc::new(RwLock::new(RevocationStore::load_or_create(
+        &revocations_path,
+    )?));
     let sessions = Arc::new(SessionManager::new());
+    let backends = Arc::new(BackendRegistry::default_local());
+
+    let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
+    let ipc_path = args
+        .ipc_socket
+        .unwrap_or_else(|| default_ipc_endpoint(&data_dir));
+    let ipc_ctx = Arc::new(DaemonIpcContext {
+        identity: identity.clone(),
+        endpoint_id: transport.endpoint_id().to_string(),
+        relay_urls: relay_urls.clone(),
+        direct_addrs: direct_addrs.clone(),
+        revocations: revocations.clone(),
+        sessions: sessions.clone(),
+        backends: backends.clone(),
+        audit: audit.clone(),
+        policy: policy.clone(),
+        shutdown_tx,
+    });
+    let ipc_handle = spawn_ipc_server(ipc_path.clone(), ipc_ctx).await?;
+    log::info!("vantd local IPC listening at {}", ipc_path.display());
 
     let mut gateway = GatewayServer::new();
     let mut active_gateway_port = 0u16;
@@ -150,7 +227,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         log::info!(
             "vantd hardened localhost gateway active on 127.0.0.1:{} (allow_cloud_fallback={})",
             active_gateway_port,
-            args.allow_cloud_fallback
+            effective_allow_cloud
         );
     }
 
@@ -175,7 +252,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         sessions.clone(),
     ));
 
-    // Sync external CLI `vant revoke <token_id>` writes to disk and drop active sessions.
     let rev_sync_path = revocations_path.clone();
     let rev_sync_store = revocations.clone();
     let rev_sync_sessions = sessions.clone();
@@ -196,12 +272,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    tokio::signal::ctrl_c().await?;
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        _ = shutdown_rx.changed() => {}
+    }
+
     log::info!("Shutting down vantd...");
+    ipc_handle.abort();
     sync_task.abort();
     accept_task.abort();
     gateway.stop();
     transport.close().await;
     let _ = std::fs::remove_file(&status_path);
+    #[cfg(unix)]
+    let _ = std::fs::remove_file(&ipc_path);
     Ok(())
 }

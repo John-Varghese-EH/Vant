@@ -30,10 +30,15 @@ pub enum ProxyResponseFrame {
     },
 }
 
-async fn write_proxy_frame<T: Serialize>(send: &mut SendStream, value: &T) -> Result<(), ProxyError> {
+async fn write_proxy_frame<T: Serialize>(
+    send: &mut SendStream,
+    value: &T,
+) -> Result<(), ProxyError> {
     let bytes = postcard::to_allocvec(value).map_err(|e| ProxyError::Upstream(e.to_string()))?;
     if bytes.len() > MAX_PROXY_FRAME_BYTES {
-        return Err(ProxyError::Upstream("proxy frame exceeds limit".to_string()));
+        return Err(ProxyError::Upstream(
+            "proxy frame exceeds limit".to_string(),
+        ));
     }
     let len = (bytes.len() as u32).to_be_bytes();
     send.write_all(&len)
@@ -54,7 +59,10 @@ async fn read_proxy_frame<T: for<'de> Deserialize<'de>>(
         .map_err(|e| ProxyError::Upstream(e.to_string()))?;
     let len = u32::from_be_bytes(len_buf) as usize;
     if len == 0 || len > MAX_PROXY_FRAME_BYTES {
-        return Err(ProxyError::Upstream(format!("invalid proxy frame length {}", len)));
+        return Err(ProxyError::Upstream(format!(
+            "invalid proxy frame length {}",
+            len
+        )));
     }
     let mut buf = vec![0u8; len];
     recv.read_exact(&mut buf)
@@ -108,7 +116,10 @@ impl UpstreamClient for IrohProxyUpstream {
             loop {
                 let frame: ProxyResponseFrame = read_proxy_frame(&mut recv).await?;
                 match frame {
-                    ProxyResponseFrame::Head { status: s, headers: h } => {
+                    ProxyResponseFrame::Head {
+                        status: s,
+                        headers: h,
+                    } => {
                         status = s;
                         resp_headers = h;
                     }
@@ -133,9 +144,9 @@ impl UpstreamClient for IrohProxyUpstream {
             })
         };
 
-        tokio::time::timeout(self.timeout, fut)
-            .await
-            .map_err(|_| ProxyError::Upstream(format!("inference timeout after {:?}", self.timeout)))?
+        tokio::time::timeout(self.timeout, fut).await.map_err(|_| {
+            ProxyError::Upstream(format!("inference timeout after {:?}", self.timeout))
+        })?
     }
 }
 
@@ -149,7 +160,8 @@ pub async fn handle_iroh_proxy_stream(
 ) -> Result<(), ProxyError> {
     let req: ProxyRequestFrame = read_proxy_frame(&mut recv).await?;
 
-    if let Err(err) = validate_remote_request(&req.method, &req.path, &req.body, claims, filter_cfg) {
+    if let Err(err) = validate_remote_request(&req.method, &req.path, &req.body, claims, filter_cfg)
+    {
         let _ = write_proxy_frame(
             &mut send,
             &ProxyResponseFrame::Error {

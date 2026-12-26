@@ -144,7 +144,10 @@ pub async fn localhost_security_middleware(
             return (StatusCode::FORBIDDEN, "Forbidden: invalid Origin header").into_response();
         };
         if !is_allowed_localhost_origin(origin_str, sec.listen_port) {
-            log::warn!("Rejected cross-origin browser request from '{}'", origin_str);
+            log::warn!(
+                "Rejected cross-origin browser request from '{}'",
+                origin_str
+            );
             return (
                 StatusCode::FORBIDDEN,
                 "Forbidden: cross-origin browser request rejected",

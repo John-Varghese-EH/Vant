@@ -1,0 +1,45 @@
+services:
+  iroh-relay:
+    image: n0computer/iroh-relay:latest
+    container_name: vant-iroh-relay
+    restart: unless-stopped
+    command:
+      - "--http-bind-addr=0.0.0.0:3340"
+      - "--metrics-bind-addr=0.0.0.0:9090"
+    ports:
+      - "3478:3478/udp"
+    expose:
+      - "3340"
+      - "9090"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3340/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - vant-relay-net
+
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: vant-relay-tls
+    restart: unless-stopped
+    depends_on:
+      iroh-relay:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - vant-relay-net
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  vant-relay-net:
+    driver: bridge

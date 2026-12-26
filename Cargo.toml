@@ -7,6 +7,7 @@ members = [
     "crates/vant-runtime",
     "crates/vant-daemon",
     "crates/vant-cli",
+    "crates/vant-enterprise",
     "apps/vant-desktop/src-tauri",
 ]
 
@@ -23,6 +24,7 @@ vant-core = { path = "crates/vant-core" }
 vant-net = { path = "crates/vant-net" }
 vant-proxy = { path = "crates/vant-proxy" }
 vant-runtime = { path = "crates/vant-runtime" }
+vant-enterprise = { path = "crates/vant-enterprise" }
 
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
@@ -54,4 +56,13 @@ url = "2.5"
 clap = { version = "4", features = ["derive"] }
 sysinfo = "0.39.6"
 iroh = "1.7"
+jsonwebtoken = "9"
 postcard = { version = "1", features = ["alloc"] }
+sha2 = "0.10"
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-opentelemetry = "0.28"
+opentelemetry = "0.27"
+opentelemetry_sdk = { version = "0.27", features = ["rt-tokio"] }
+opentelemetry-otlp = { version = "0.27", features = ["tonic"] }

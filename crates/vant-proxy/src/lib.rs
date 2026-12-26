@@ -19,7 +19,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
 use tokio::sync::oneshot;
-use translate::{anthropic_to_openai_request, openai_to_anthropic_response, AnthropicSseTranslator};
+use translate::{
+    anthropic_to_openai_request, openai_to_anthropic_response, AnthropicSseTranslator,
+};
 use vant_core::AccessPolicy;
 
 #[derive(Debug, Error)]
@@ -198,17 +200,17 @@ async fn wildcard_handler(
         }
     }
 
-    let body_bytes = match axum::body::to_bytes(req.into_body(), state.policy.max_payload_bytes).await
-    {
-        Ok(b) => b.to_vec(),
-        Err(e) => {
-            return (
-                StatusCode::PAYLOAD_TOO_LARGE,
-                format!("Payload rejected: {}", e),
-            )
-                .into_response();
-        }
-    };
+    let body_bytes =
+        match axum::body::to_bytes(req.into_body(), state.policy.max_payload_bytes).await {
+            Ok(b) => b.to_vec(),
+            Err(e) => {
+                return (
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    format!("Payload rejected: {}", e),
+                )
+                    .into_response();
+            }
+        };
 
     if full_path == "/v1/messages" && method == "POST" {
         return handle_anthropic_gateway(state, headers_vec, body_bytes).await;
@@ -328,11 +330,7 @@ impl GatewayServer {
         self.bound_port
     }
 
-    pub async fn start(
-        &mut self,
-        port: u16,
-        state: Arc<GatewayState>,
-    ) -> Result<u16, ProxyError> {
+    pub async fn start(&mut self, port: u16, state: Arc<GatewayState>) -> Result<u16, ProxyError> {
         let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port))
             .await
             .map_err(|e| ProxyError::Bind(e.to_string()))?;
@@ -396,7 +394,10 @@ mod tests {
                     );
                     return Ok(UpstreamResponse {
                         status: 200,
-                        headers: vec![("content-type".to_string(), "text/event-stream".to_string())],
+                        headers: vec![(
+                            "content-type".to_string(),
+                            "text/event-stream".to_string(),
+                        )],
                         body: sse.as_bytes().to_vec(),
                     });
                 }
@@ -435,7 +436,10 @@ mod tests {
             .header("authorization", format!("Bearer {}", key))
             .body(Body::empty())
             .unwrap();
-        assert_eq!(app.clone().oneshot(rebind).await.unwrap().status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            app.clone().oneshot(rebind).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
 
         // 2. Browser CSRF test: Origin: https://evil.com -> 403 Forbidden
         let csrf = Request::builder()
@@ -445,7 +449,10 @@ mod tests {
             .header("authorization", format!("Bearer {}", key))
             .body(Body::empty())
             .unwrap();
-        assert_eq!(app.clone().oneshot(csrf).await.unwrap().status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            app.clone().oneshot(csrf).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
 
         // 3. Auth test: missing or invalid bearer token -> 401 Unauthorized
         let unauth = Request::builder()
@@ -453,7 +460,10 @@ mod tests {
             .header("host", "127.0.0.1:11434")
             .body(Body::empty())
             .unwrap();
-        assert_eq!(app.clone().oneshot(unauth).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            app.clone().oneshot(unauth).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
 
         // 4. Route allowlist test: /api/create or /api/delete -> 403 Forbidden
         let mutated = Request::builder()
@@ -463,7 +473,10 @@ mod tests {
             .header("authorization", format!("Bearer {}", key))
             .body(Body::from("{}"))
             .unwrap();
-        assert_eq!(app.clone().oneshot(mutated).await.unwrap().status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            app.clone().oneshot(mutated).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
 
         // 5. Streaming translation test: Anthropic /v1/messages SSE with tool_use
         let msg_req = Request::builder()

@@ -1,0 +1,26 @@
+name: Feature Request
+description: Propose a new capability or backend integration for Vant
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: crate
+    attributes:
+      label: Target Workspace Crate
+      options:
+        - vant-core
+        - vant-net
+        - vant-proxy
+        - vant-runtime
+        - vant-daemon
+        - vant-cli
+        - vant-desktop
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problem & Proposed Design
+      description: Describe the workflow gap and how the proposed design fits Vant's security model.
+    validations:
+      required: true

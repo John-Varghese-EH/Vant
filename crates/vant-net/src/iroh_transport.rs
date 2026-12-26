@@ -1,6 +1,8 @@
 use crate::{MdnsDiscovery, NetError};
-use iroh::endpoint::{Connection, QuicTransportConfig, RecvStream, SendStream, presets};
-use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr};
+use iroh::endpoint::{presets, Connection, QuicTransportConfig, RecvStream, SendStream};
+use iroh::{
+    Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr,
+};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::str::FromStr;
@@ -100,8 +102,7 @@ pub async fn read_frame(recv: &mut RecvStream) -> Result<ControlFrame, NetError>
     recv.read_exact(&mut payload)
         .await
         .map_err(|e| NetError::Iroh(e.to_string()))?;
-    postcard::from_bytes(&payload)
-        .map_err(|e| NetError::Iroh(format!("frame decode error: {}", e)))
+    postcard::from_bytes(&payload).map_err(|e| NetError::Iroh(format!("frame decode error: {}", e)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,7 +137,13 @@ impl AuthenticatedIrohClient {
             .unwrap_or_default()
             .as_nanos() as u64;
         let started = Instant::now();
-        write_frame(&mut self.send, &ControlFrame::Ping { ts_nanos: now_nanos }).await?;
+        write_frame(
+            &mut self.send,
+            &ControlFrame::Ping {
+                ts_nanos: now_nanos,
+            },
+        )
+        .await?;
         match read_frame(&mut self.recv).await? {
             ControlFrame::Pong { .. } => {
                 let rtt = started.elapsed().as_millis().max(1) as u64;
@@ -187,7 +194,8 @@ impl IrohTransport {
             RelayConfig::Custom(urls) => {
                 let parsed: Result<Vec<RelayUrl>, _> =
                     urls.iter().map(|u| RelayUrl::from_str(u)).collect();
-                let list = parsed.map_err(|e| NetError::Iroh(format!("invalid relay url: {}", e)))?;
+                let list =
+                    parsed.map_err(|e| NetError::Iroh(format!("invalid relay url: {}", e)))?;
                 RelayMode::Custom(RelayMap::from_iter(list))
             }
         };
@@ -326,7 +334,10 @@ impl IrohTransport {
             }
             other => {
                 conn.close(1u32.into(), b"unexpected_frame");
-                return Err(NetError::Iroh(format!("unexpected auth reply: {:?}", other)));
+                return Err(NetError::Iroh(format!(
+                    "unexpected auth reply: {:?}",
+                    other
+                )));
             }
         };
 
@@ -419,7 +430,9 @@ pub async fn serve_iroh_connections(
                     let code_reason = match err {
                         TokenError::Expired => "token expired",
                         TokenError::Revoked => "token revoked",
-                        TokenError::InvalidSignature | TokenError::InvalidEncoding => "invalid token",
+                        TokenError::InvalidSignature | TokenError::InvalidEncoding => {
+                            "invalid token"
+                        }
                         _ => "authentication failed",
                     };
                     let _ = write_frame(
@@ -570,7 +583,10 @@ mod tests {
         let decoded = VantInvite::decode(&encoded).unwrap();
 
         // 2. Connect & verify AuthResponse + Ping/Pong + Token Rotation
-        let mut client = client_transport.connect_with_invite(&decoded).await.unwrap();
+        let mut client = client_transport
+            .connect_with_invite(&decoded)
+            .await
+            .unwrap();
         assert_eq!(client.server_peer_id, host_id.peer_id());
         let rtt = client.ping().await.unwrap();
         assert!(rtt >= 1);

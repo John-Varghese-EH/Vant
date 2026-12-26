@@ -1,0 +1,10 @@
+# Enterprise MDM policy template for Intune / Jamf deployment.
+# Deploy to /etc/vant/policy.toml (Linux/macOS) or C:\ProgramData\Vant\policy.toml (Windows).
+
+pinned_relays = [
+  "https://relay.internal.example.com"
+]
+disable_public_relays = true
+block_cloud_fallback = true
+allowed_model_formats = ["safetensors", "gguf"]
+max_token_ttl_seconds = 3600

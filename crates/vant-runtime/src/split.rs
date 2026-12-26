@@ -1,5 +1,7 @@
 use iroh::endpoint::{presets, QuicTransportConfig, RecvStream, SendStream};
-use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr};
+use iroh::{
+    Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr,
+};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::process::Stdio;
@@ -197,22 +199,23 @@ pub async fn serve_rpc_worker(
                         return;
                     }
 
-                    let mut tcp = match TcpStream::connect(format!("127.0.0.1:{}", local_rpc_port)).await {
-                        Ok(s) => s,
-                        Err(e) => {
-                            let _ = write_rpc_msg(
-                                &mut send,
-                                &RpcHandshakeAck {
-                                    ok: false,
-                                    error: Some(format!("local rpc-server unreachable: {}", e)),
-                                    hardware: None,
-                                },
-                            )
-                            .await;
-                            let _ = send.finish();
-                            return;
-                        }
-                    };
+                    let mut tcp =
+                        match TcpStream::connect(format!("127.0.0.1:{}", local_rpc_port)).await {
+                            Ok(s) => s,
+                            Err(e) => {
+                                let _ = write_rpc_msg(
+                                    &mut send,
+                                    &RpcHandshakeAck {
+                                        ok: false,
+                                        error: Some(format!("local rpc-server unreachable: {}", e)),
+                                        hardware: None,
+                                    },
+                                )
+                                .await;
+                                let _ = send.finish();
+                                return;
+                            }
+                        };
 
                     if write_rpc_msg(
                         &mut send,
@@ -299,7 +302,8 @@ pub async fn bind_coordinator_worker_tunnel(
     let ack: RpcHandshakeAck = read_rpc_msg(&mut probe_recv).await?;
     if !ack.ok {
         return Err(SplitError::Auth(
-            ack.error.unwrap_or_else(|| "worker rejected auth".to_string()),
+            ack.error
+                .unwrap_or_else(|| "worker rejected auth".to_string()),
         ));
     }
     let rtt_ms = started.elapsed().as_millis().max(1) as u64;

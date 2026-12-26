@@ -140,11 +140,26 @@ impl BackendRegistry {
 
     pub fn default_local() -> Self {
         Self::new(vec![
-            Arc::new(HttpEngineBackend::new(BackendKind::Vllm, "http://127.0.0.1:8000")),
-            Arc::new(HttpEngineBackend::new(BackendKind::Sglang, "http://127.0.0.1:30000")),
-            Arc::new(HttpEngineBackend::new(BackendKind::LlamaServer, "http://127.0.0.1:8080")),
-            Arc::new(HttpEngineBackend::new(BackendKind::LmStudio, "http://127.0.0.1:1234")),
-            Arc::new(HttpEngineBackend::new(BackendKind::Ollama, "http://127.0.0.1:11434")),
+            Arc::new(HttpEngineBackend::new(
+                BackendKind::Vllm,
+                "http://127.0.0.1:8000",
+            )),
+            Arc::new(HttpEngineBackend::new(
+                BackendKind::Sglang,
+                "http://127.0.0.1:30000",
+            )),
+            Arc::new(HttpEngineBackend::new(
+                BackendKind::LlamaServer,
+                "http://127.0.0.1:8080",
+            )),
+            Arc::new(HttpEngineBackend::new(
+                BackendKind::LmStudio,
+                "http://127.0.0.1:1234",
+            )),
+            Arc::new(HttpEngineBackend::new(
+                BackendKind::Ollama,
+                "http://127.0.0.1:11434",
+            )),
         ])
     }
 
@@ -235,7 +250,10 @@ mod tests {
         let vllm_url = spawn_mock_backend(vllm_app).await;
 
         let registry = BackendRegistry::new(vec![
-            Arc::new(HttpEngineBackend::new(BackendKind::Ollama, ollama_url.clone())),
+            Arc::new(HttpEngineBackend::new(
+                BackendKind::Ollama,
+                ollama_url.clone(),
+            )),
             Arc::new(HttpEngineBackend::new(BackendKind::Vllm, vllm_url.clone())),
         ]);
 

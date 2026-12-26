@@ -1,0 +1,27 @@
+[Unit]
+Description=Vant Headless GPU Sharing Daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vant
+Group=vant
+Environment=OLLAMA_NO_CLOUD=1
+ExecStart=/usr/local/bin/vantd --data-dir /var/lib/vant --audit-log /var/log/vant/audit.ndjson
+Restart=on-failure
+RestartSec=5s
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/vant /var/log/vant /run/vant
+
+[Install]
+WantedBy=multi-user.target

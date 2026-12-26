@@ -8,7 +8,10 @@ use tokio::task::AbortHandle;
 #[derive(Debug, Error)]
 pub enum QuotaError {
     #[error("429 Too Many Requests: {reason}")]
-    TooManyRequests { retry_after_secs: u64, reason: String },
+    TooManyRequests {
+        retry_after_secs: u64,
+        reason: String,
+    },
 }
 
 struct TokenQuotaState {
@@ -81,13 +84,15 @@ impl QuotaManager {
             state.semaphore.clone()
         };
 
-        let permit = sem.try_acquire_owned().map_err(|_| QuotaError::TooManyRequests {
-            retry_after_secs: 1,
-            reason: format!(
-                "max_concurrent limit ({}) exceeded for token {}",
-                max_concurrent, token_id
-            ),
-        })?;
+        let permit = sem
+            .try_acquire_owned()
+            .map_err(|_| QuotaError::TooManyRequests {
+                retry_after_secs: 1,
+                reason: format!(
+                    "max_concurrent limit ({}) exceeded for token {}",
+                    max_concurrent, token_id
+                ),
+            })?;
 
         Ok(QuotaPermit { _permit: permit })
     }
@@ -138,7 +143,13 @@ mod tests {
         // Concurrency limit = 1
         let p1 = mgr.acquire("tok-c", 1, 60).unwrap();
         let err = mgr.acquire("tok-c", 1, 60);
-        assert!(matches!(err, Err(QuotaError::TooManyRequests { retry_after_secs: 1, .. })));
+        assert!(matches!(
+            err,
+            Err(QuotaError::TooManyRequests {
+                retry_after_secs: 1,
+                ..
+            })
+        ));
         drop(p1);
 
         // RPM limit = 2

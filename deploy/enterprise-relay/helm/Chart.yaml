@@ -1,0 +1,6 @@
+apiVersion: v2
+name: vant-iroh-relay
+description: Self-hosted iroh-relay deployment for Vant Enterprise VPC/DMZ environments.
+type: application
+version: 0.1.0
+appVersion: "0.34.0"

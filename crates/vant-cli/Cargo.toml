@@ -20,3 +20,11 @@ vant-core.workspace = true
 vant-net.workspace = true
 vant-proxy.workspace = true
 vant-runtime.workspace = true
+vant-enterprise = { workspace = true, optional = true }
+
+[features]
+default = []
+enterprise = ["dep:vant-enterprise"]
+
+[dev-dependencies]
+uuid.workspace = true

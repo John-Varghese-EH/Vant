@@ -1,0 +1,21 @@
+replicaCount: 2
+
+image:
+  repository: n0computer/iroh-relay
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: LoadBalancer
+  httpPort: 443
+  targetHttpPort: 3340
+  stunPort: 3478
+  metricsPort: 9090
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi

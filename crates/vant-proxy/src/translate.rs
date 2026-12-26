@@ -2,7 +2,10 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 /// Translates an Anthropic `/v1/messages` JSON request into an OpenAI `/v1/chat/completions` JSON request.
-pub fn anthropic_to_openai_request(anthropic_req: &Value, target_model: Option<&str>) -> Result<Value, String> {
+pub fn anthropic_to_openai_request(
+    anthropic_req: &Value,
+    target_model: Option<&str>,
+) -> Result<Value, String> {
     let model = target_model
         .map(|s| s.to_string())
         .or_else(|| {
@@ -130,7 +133,10 @@ pub fn anthropic_to_openai_request(anthropic_req: &Value, target_model: Option<&
             let Some(name) = tool.get("name").and_then(|n| n.as_str()) else {
                 continue;
             };
-            let desc = tool.get("description").cloned().unwrap_or_else(|| json!(""));
+            let desc = tool
+                .get("description")
+                .cloned()
+                .unwrap_or_else(|| json!(""));
             let params = tool
                 .get("input_schema")
                 .cloned()
@@ -187,7 +193,10 @@ pub fn openai_to_anthropic_response(model: &str, openai_json: &Value) -> Value {
             for call in calls {
                 let id = call.get("id").and_then(|v| v.as_str()).unwrap_or("call_1");
                 let func = call.get("function");
-                let name = func.and_then(|f| f.get("name")).and_then(|v| v.as_str()).unwrap_or("");
+                let name = func
+                    .and_then(|f| f.get("name"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
                 let args_str = func
                     .and_then(|f| f.get("arguments"))
                     .and_then(|v| v.as_str())
@@ -458,7 +467,10 @@ impl AnthropicSseTranslator {
                 "usage": { "output_tokens": self.output_tokens }
             }),
         ));
-        out.push(Self::format_event("message_stop", json!({ "type": "message_stop" })));
+        out.push(Self::format_event(
+            "message_stop",
+            json!({ "type": "message_stop" }),
+        ));
         out
     }
 }

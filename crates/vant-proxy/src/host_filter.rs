@@ -8,7 +8,9 @@ pub enum HostFilterError {
     RouteForbidden { method: String, path: String },
     #[error("Model '{0}' is not authorized by the session AccessToken")]
     ModelForbidden(String),
-    #[error("Cloud fallback blocked for model '{0}' (set OLLAMA_NO_CLOUD=1 or --allow-cloud-fallback)")]
+    #[error(
+        "Cloud fallback blocked for model '{0}' (set OLLAMA_NO_CLOUD=1 or --allow-cloud-fallback)"
+    )]
     CloudFallbackBlocked(String),
 }
 
@@ -87,7 +89,11 @@ pub fn validate_remote_request(
     if requires_model_check {
         let model = serde_json::from_slice::<serde_json::Value>(body)
             .ok()
-            .and_then(|v| v.get("model").and_then(|m| m.as_str()).map(|s| s.to_string()))
+            .and_then(|v| {
+                v.get("model")
+                    .and_then(|m| m.as_str())
+                    .map(|s| s.to_string())
+            })
             .unwrap_or_default();
 
         if model.is_empty() || !is_model_authorized(&model, claims) {

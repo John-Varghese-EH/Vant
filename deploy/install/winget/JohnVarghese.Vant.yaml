@@ -1,0 +1,21 @@
+PackageIdentifier: JohnVarghese.Vant
+PackageVersion: 2.0.0
+PackageLocale: en-US
+Publisher: John Varghese (J0X)
+PackageName: Vant
+PackageUrl: https://github.com/John-Varghese-EH/Vant
+License: Apache-2.0
+ShortDescription: Zero-VPN, Scoped Remote GPU Sharing and Coding-Agent Gateway
+Installers:
+  - Architecture: x64
+    InstallerType: zip
+    NestedInstallerType: portable
+    NestedInstallerFiles:
+      - RelativeFilePath: vant.exe
+        PortableCommandAlias: vant
+      - RelativeFilePath: vantd.exe
+        PortableCommandAlias: vantd
+    InstallerUrl: https://github.com/John-Varghese-EH/Vant/releases/download/v2.0.0/vant-x86_64-pc-windows-msvc.zip
+    InstallerSha256: REPLACE_WITH_WINDOWS_X64_SHA256
+ManifestType: singleton
+ManifestVersion: 1.6.0

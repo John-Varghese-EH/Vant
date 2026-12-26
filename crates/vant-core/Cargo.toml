@@ -7,6 +7,7 @@ authors.workspace = true
 description = "Cryptographic identity, Noise-XX transport, SAS pairing, scoped tokens, and policy engine for Vant"
 
 [dependencies]
+axum.workspace = true
 base64.workspace = true
 blake2.workspace = true
 chrono.workspace = true
@@ -16,6 +17,9 @@ hex.workspace = true
 hostname.workspace = true
 keyring.workspace = true
 log.workspace = true
+opentelemetry.workspace = true
+opentelemetry-otlp.workspace = true
+opentelemetry_sdk.workspace = true
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -23,4 +27,8 @@ snow.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-opentelemetry.workspace = true
+tracing-subscriber.workspace = true
 uuid.workspace = true

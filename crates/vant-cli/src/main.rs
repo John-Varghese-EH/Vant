@@ -1,4 +1,10 @@
+mod env;
+
 use clap::{Parser, Subcommand};
+use env::{
+    apply_config, preview_config_contents, render_shell_exports, restore_config, EnvTarget,
+    ShellKind,
+};
 use serde::Deserialize;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,7 +17,11 @@ use vant_runtime::{
 };
 
 #[derive(Parser, Debug)]
-#[command(name = "vant", version, about = "Vant Remote GPU Sharing & Coding-Agent Gateway CLI")]
+#[command(
+    name = "vant",
+    version,
+    about = "Vant Remote GPU Sharing & Coding-Agent Gateway CLI"
+)]
 struct Cli {
     #[arg(long, global = true)]
     data_dir: Option<PathBuf>,
@@ -70,9 +80,7 @@ enum Commands {
         renewable: bool,
     },
     /// Revoke an issued token_id immediately
-    Revoke {
-        token_id: String,
-    },
+    Revoke { token_id: String },
     /// Connect to a remote Vant host using a vant:// invite ticket
     Connect {
         invite_ticket: String,
@@ -80,13 +88,44 @@ enum Commands {
         relay: String,
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         lan_discovery: bool,
+        /// Require verified hardware TEE attestation (Tier 3) before sending any prompt bytes
+        #[arg(long, default_value_t = false)]
+        require_tee_attestation: bool,
     },
-    /// Print shell environment exports for coding agents
+    /// Authenticate via corporate OIDC/SSO (requires enterprise feature)
+    Login {
+        /// OIDC issuer URL (e.g. https://login.microsoftonline.com/<tenant>/v2.0)
+        #[arg(long)]
+        oidc: String,
+        /// OAuth 2.0 client ID
+        #[arg(long, default_value = "vant-cli")]
+        client_id: String,
+        /// Loopback redirect URI for PKCE flow
+        #[arg(long, default_value = "http://127.0.0.1:49152/callback")]
+        redirect_uri: String,
+        /// Use OAuth 2.0 Device Authorization Grant for headless SSH hosts
+        #[arg(long, default_value_t = false)]
+        device_code: bool,
+    },
+    /// Configure coding-agent environment (opt-in --dry-run, --shell, --apply, or restore)
     Env {
-        /// Tool name: claude, codex, opencode, aider
-        tool: String,
+        /// Target tool (claude, codex, cursor, opencode) or 'restore'
+        action_or_tool: String,
+        /// Target tool when first argument is 'restore'
+        target: Option<String>,
         #[arg(long, default_value_t = 11434)]
         port: u16,
+        #[arg(long, default_value = "qwen2.5-coder:32b")]
+        model: String,
+        /// Print proposed config diff without touching disk
+        #[arg(long, default_value_t = false)]
+        dry_run: bool,
+        /// Print shell export statements (bash, zsh, fish, powershell)
+        #[arg(long)]
+        shell: Option<String>,
+        /// Write config after saving a timestamped backup
+        #[arg(long, default_value_t = false)]
+        apply: bool,
     },
     /// Show local vantd daemon status
     Status,
@@ -127,7 +166,9 @@ pub fn parse_duration_str(raw: &str) -> Result<chrono::Duration, String> {
         let days: i64 = num.parse().map_err(|_| format!("invalid ttl '{}'", raw))?;
         return Ok(chrono::Duration::days(days));
     }
-    let secs: i64 = trimmed.parse().map_err(|_| format!("invalid ttl '{}'", raw))?;
+    let secs: i64 = trimmed
+        .parse()
+        .map_err(|_| format!("invalid ttl '{}'", raw))?;
     Ok(chrono::Duration::seconds(secs))
 }
 
@@ -232,8 +273,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let rev_path = data_dir.join("revoked_tokens.json");
             let revocations = Arc::new(RwLock::new(RevocationStore::load_or_create(&rev_path)?));
             println!("Vant RPC Worker listening on iroh EndpointId {}", ep.id());
-            println!("Bridging authenticated /vant/rpc/2 streams to 127.0.0.1:{}", rpc_port);
-            let task = tokio::spawn(serve_rpc_worker(ep.clone(), identity, revocations, rpc_port));
+            println!(
+                "Bridging authenticated /vant/rpc/2 streams to 127.0.0.1:{}",
+                rpc_port
+            );
+            let task = tokio::spawn(serve_rpc_worker(
+                ep.clone(),
+                identity,
+                revocations,
+                rpc_port,
+            ));
             tokio::signal::ctrl_c().await?;
             task.abort();
             ep.close().await;
@@ -292,6 +341,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             invite_ticket,
             relay,
             lan_discovery,
+            require_tee_attestation,
         } => {
             let identity = NodeIdentity::load_or_create(Some(&data_dir))?;
             let invite = VantInvite::decode(&invite_ticket)?;
@@ -303,6 +353,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             let transport = IrohTransport::bind(&identity, cfg).await?;
             let client = transport.connect_with_invite(&invite).await?;
+            if require_tee_attestation {
+                #[cfg(feature = "enterprise")]
+                {
+                    let attestor = vant_enterprise::ConsumerHostAttestor;
+                    let verifier = vant_enterprise::Ed25519TeeVerifier::verifier_only(
+                        vant_enterprise::TeePlatform::NvidiaHopperBlackwellCc,
+                        identity.signing_key.verifying_key(),
+                    );
+                    let nonce = vant_enterprise::random_nonce();
+                    if let Err(err) =
+                        vant_enterprise::verify_host_tee_before_prompt(&attestor, &verifier, &nonce)
+                            .await
+                    {
+                        drop(client);
+                        transport.close().await;
+                        return Err(
+                            format!("TEE attestation gate aborted connection: {}", err).into()
+                        );
+                    }
+                }
+                #[cfg(not(feature = "enterprise"))]
+                {
+                    drop(client);
+                    transport.close().await;
+                    return Err(
+                        "--require-tee-attestation requires compiling vant-cli with --features enterprise"
+                            .into(),
+                    );
+                }
+            }
             println!("Authenticated with host {}", client.server_peer_id);
             println!("Session ID:      {}", client.session_id);
             println!("Connection Type: {}", client.path_kind);
@@ -310,8 +390,95 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             drop(client);
             transport.close().await;
         }
-        Commands::Env { tool, port } => {
-            println!("{}", format_env_exports(&tool, port));
+        Commands::Login {
+            oidc,
+            client_id,
+            redirect_uri,
+            device_code,
+        } => {
+            #[cfg(feature = "enterprise")]
+            {
+                let discovery = vant_enterprise::OidcDiscovery::fetch(&oidc).await?;
+                if device_code {
+                    let endpoint = discovery
+                        .device_authorization_endpoint
+                        .as_deref()
+                        .ok_or("OIDC provider does not expose device_authorization_endpoint")?;
+                    let resp = vant_enterprise::request_device_code(endpoint, &client_id).await?;
+                    println!("Verification URI: {}", resp.verification_uri);
+                    println!("User Code:        {}", resp.user_code);
+                    if let Some(interval) = resp.interval {
+                        println!("Poll Interval:    {}s", interval);
+                    }
+                } else {
+                    let pkce = vant_enterprise::PkceChallenge::generate();
+                    let state = pkce.code_challenge.clone();
+                    let auth_url = pkce.build_authorize_url(
+                        &discovery.authorization_endpoint,
+                        &client_id,
+                        &redirect_uri,
+                        &state,
+                    )?;
+                    println!("Open this URL in your browser to authenticate:");
+                    println!("{}", auth_url);
+                    println!("PKCE State: {}", state);
+                }
+            }
+            #[cfg(not(feature = "enterprise"))]
+            {
+                let _ = (oidc, client_id, redirect_uri, device_code);
+                return Err(
+                    "vant login --oidc requires compiling vant-cli with --features enterprise"
+                        .into(),
+                );
+            }
+        }
+        Commands::Env {
+            action_or_tool,
+            target,
+            port,
+            model,
+            dry_run,
+            shell,
+            apply,
+        } => {
+            let home_dir = std::env::var_os("HOME")
+                .or_else(|| std::env::var_os("USERPROFILE"))
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("."));
+
+            if action_or_tool.eq_ignore_ascii_case("restore") {
+                let raw_target =
+                    target.ok_or("Usage: vant env restore <claude|codex|cursor|opencode>")?;
+                let parsed = EnvTarget::parse(&raw_target)?;
+                let restored_path = restore_config(parsed, &home_dir, &data_dir)?;
+                println!(
+                    "Restored original configuration at {}",
+                    restored_path.display()
+                );
+                return Ok(());
+            }
+
+            let parsed_target = EnvTarget::parse(&action_or_tool)?;
+            let api_key = vant_proxy::security::load_or_create_local_api_key(Some(&data_dir))?;
+
+            if let Some(shell_name) = shell {
+                let sk = ShellKind::parse(&shell_name)?;
+                println!(
+                    "{}",
+                    render_shell_exports(parsed_target, port, &api_key, sk)
+                );
+            } else if apply {
+                let (written, backup) =
+                    apply_config(parsed_target, &home_dir, &data_dir, port, &api_key, &model)?;
+                println!("Applied Vant config to {}", written.display());
+                println!("Saved backup to {}", backup.display());
+            } else {
+                let _ = dry_run;
+                let (path, content) =
+                    preview_config_contents(parsed_target, &home_dir, port, &api_key, &model)?;
+                println!("[dry-run] Target file: {}\n{}", path.display(), content);
+            }
         }
         Commands::Status => {
             let status_path = data_dir.join("vantd.status.json");
@@ -342,7 +509,13 @@ mod tests {
         let codex = format_env_exports("codex", 11434);
         assert!(codex.contains("OPENAI_BASE_URL=\"http://127.0.0.1:11434/v1\""));
 
-        assert_eq!(parse_duration_str("4h").unwrap(), chrono::Duration::hours(4));
-        assert_eq!(parse_duration_str("30m").unwrap(), chrono::Duration::minutes(30));
+        assert_eq!(
+            parse_duration_str("4h").unwrap(),
+            chrono::Duration::hours(4)
+        );
+        assert_eq!(
+            parse_duration_str("30m").unwrap(),
+            chrono::Duration::minutes(30)
+        );
     }
 }

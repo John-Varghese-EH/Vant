@@ -29,3 +29,4 @@ vant-net.workspace = true
 [dev-dependencies]
 chrono.workspace = true
 tower.workspace = true
+vant-runtime.workspace = true

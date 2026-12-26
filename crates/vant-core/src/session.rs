@@ -77,11 +77,7 @@ impl SessionManager {
         peer_id: &str,
         max_concurrent: u32,
     ) -> Result<ActiveSessionGuard, SessionError> {
-        let mut guard = self
-            .inner
-            .sessions
-            .lock()
-            .expect("session mutex poisoned");
+        let mut guard = self.inner.sessions.lock().expect("session mutex poisoned");
 
         let active_for_token = guard
             .values()
@@ -114,11 +110,7 @@ impl SessionManager {
     }
 
     pub fn revoke_token(&self, token_id: &str) -> usize {
-        let guard = self
-            .inner
-            .sessions
-            .lock()
-            .expect("session mutex poisoned");
+        let guard = self.inner.sessions.lock().expect("session mutex poisoned");
         let mut terminated = 0usize;
         for entry in guard.values() {
             if entry.token_id == token_id {

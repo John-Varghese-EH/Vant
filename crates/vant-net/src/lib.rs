@@ -321,7 +321,9 @@ mod tests {
         });
 
         let ep = PeerEndpoint::parse(&format!("ws://{}", addr)).unwrap();
-        let mut client_conn = connect_noise_ws(&ep, client_id.noise_private).await.unwrap();
+        let mut client_conn = connect_noise_ws(&ep, client_id.noise_private)
+            .await
+            .unwrap();
         assert_eq!(client_conn.peer_id(), host_id.peer_id());
 
         client_conn.send(b"ping-vant").await.unwrap();

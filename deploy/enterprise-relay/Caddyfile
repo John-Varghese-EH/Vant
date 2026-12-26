@@ -1,0 +1,16 @@
+{
+    email ops@example.com
+}
+
+relay.internal.example.com {
+    reverse_proxy iroh-relay:3340 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+    }
+}

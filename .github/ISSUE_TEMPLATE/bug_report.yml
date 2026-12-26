@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a defect in vantd, vant-cli, vant-proxy, or vant-desktop
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux (Ubuntu / Debian)
+        - Linux (Arch / Fedora)
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows 10 / 11
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Vant Version
+      placeholder: "e.g. v2.0.0-rc.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport Mode
+      options:
+        - iroh Direct P2P
+        - iroh Default Relay
+        - iroh Custom Self-Hosted Relay
+        - LAN-Only (Disabled Relay)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and reproduction steps.
+    validations:
+      required: true
+  - type: textarea
+    id: vant_status
+    attributes:
+      label: Output of `vant status`
+      render: json
+      placeholder: "Paste output of `vant status` (redact any private relay URLs if needed)"

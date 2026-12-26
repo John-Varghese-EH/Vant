@@ -9,125 +9,146 @@
   <p><strong>Zero-VPN, Scoped Remote GPU Sharing and Coding-Agent Gateway</strong></p>
 
   <p>
-    Expose your workstation GPU over an end-to-end encrypted tunnel to a lightweight laptop.<br />
-    No port forwarding, no VPN, and scoped local loopback compatibility for Claude Code, Codex CLI, OpenCode, and Ollama clients.
+    Expose your workstation GPU over an end-to-end encrypted <code>iroh</code> QUIC tunnel to a lightweight laptop.<br />
+    No port forwarding, no VPN, and scoped local loopback compatibility for Claude Code, Codex CLI, Cursor, and OpenCode.
   </p>
 
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-8b5cf6.svg" alt="License: Apache 2.0" /></a>
     <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-Cargo_Workspace-dea584.svg" alt="Rust Cargo Workspace" /></a>
-    <a href="https://noiseprotocol.org/"><img src="https://img.shields.io/badge/Tunnel-Noise_XX_+_ChaCha20-10b981.svg" alt="Noise-XX Encryption" /></a>
+    <a href="https://iroh.computer/"><img src="https://img.shields.io/badge/Tunnel-iroh_QUIC_P2P-10b981.svg" alt="iroh QUIC P2P" /></a>
     <a href="https://tauri.app/"><img src="https://img.shields.io/badge/Desktop-Tauri_v2-24c8db.svg" alt="Desktop App Tauri v2" /></a>
   </p>
+
+  <br />
+
+  <img src="docs/vant-demo.gif" alt="Vant 30-second CLI and P2P QUIC Demo" width="100%" />
 
 </div>
 
 ---
 
-## Overview
+## Install
 
-Running large local models requires dedicated VRAM, wall power, and thermal headroom. Vant separates the compute host from the developer workstation:
+### Linux / macOS (`curl` with SHA-256 verification)
 
-1. **Host Node (`vantd` / Server Role):** Runs alongside your local inference engine (Ollama, vLLM, SGLang, or `llama-server`) on an RTX, ROCm, or Apple Silicon machine.
-2. **Client Node (`vant` / Client Role):** Runs on your laptop and binds a local HTTP gateway on `127.0.0.1:11434`. Coding agents and editors talk to localhost while requests traverse an encrypted Noise-XX tunnel.
-3. **Scoped & Reversible:** Only explicit inference routes are exposed. External tool configurations modified for local routing are backed up and automatically reverted when Vant disconnects or exits.
+```bash
+curl -fsSL https://raw.githubusercontent.com/John-Varghese-EH/Vant/main/deploy/install/install.sh | bash
+```
+
+### Homebrew (macOS / Linux)
+
+```bash
+brew install --formula deploy/install/homebrew/vant.rb
+```
+
+### Windows (`winget`)
+
+```powershell
+winget install --manifest deploy/install/winget/JohnVarghese.Vant.yaml
+```
+
+### Docker (`vantd` headless server)
+
+```bash
+docker build -f deploy/docker/Dockerfile -t vantd:local .
+docker run -d --name vantd --network host -v vant-data:/var/lib/vant vantd:local
+```
 
 ---
 
-## Workspace Architecture
+## Architecture
 
-Vant v2 is structured as a modular Rust Cargo workspace with a thin Tauri desktop client:
+```mermaid
+flowchart LR
+    subgraph ClientLaptop["Client Laptop"]
+        CLI["vant CLI / vant-desktop"]
+        Agent["Coding Agents (Claude Code / Codex / Cursor)"]
+        Proxy["vant-proxy (127.0.0.1:11434)"]
+        Agent --> Proxy
+        CLI --> Proxy
+    end
+
+    subgraph Transport["iroh QUIC P2P (Direct UDP / Custom Relay)"]
+        QUIC["b\"/vant/compute/2\" & b\"/vant/rpc/2\""]
+    end
+
+    subgraph HostRig["GPU Workstation"]
+        Daemon["vantd (Local UDS/Pipe IPC + Audit)"]
+        Runtime["vant-runtime (vLLM / SGLang / llama-server / Ollama)"]
+        Daemon --> Runtime
+    end
+
+    Proxy <==> QUIC
+    QUIC <==> Daemon
+```
+
+---
+
+## Workspace Crates
 
 ```text
 vant/
 ├── Cargo.toml                  # Workspace root with shared dependencies
 ├── crates/
-│   ├── vant-core/              # Cryptographic identity, Noise-XX, SAS pairing, scoped tokens, policy
-│   ├── vant-net/               # Transport trait abstraction (Noise/WebSocket, iroh P2P QUIC, mDNS)
-│   ├── vant-proxy/             # Localhost API gateway (Ollama/OpenAI/Anthropic) and hardening middleware
-│   ├── vant-runtime/           # Inference backend manager (Ollama, vLLM, SGLang, llama-server)
-│   ├── vant-daemon/            # Headless `vantd` service binary (zero GUI dependencies)
-│   └── vant-cli/               # `vant` CLI binary (serve, invite, connect, env, status)
+│   ├── vant-core/              # Ed25519 identity, Noise-XX, scoped AccessToken, MDM policy, telemetry
+│   ├── vant-net/               # iroh P2P QUIC transport, self-hostable relay, mDNS LAN discovery
+│   ├── vant-proxy/             # Hardened localhost proxy, DNS-rebinding/CSRF guards, Anthropic SSE translator
+│   ├── vant-runtime/           # BackendRegistry (vLLM/SGLang/llama-server/Ollama), quotas, llama.cpp RPC split
+│   ├── vant-daemon/            # Headless `vantd` service binary with 0600 UDS / Named Pipe IPC
+│   └── vant-cli/               # `vant` CLI binary (serve, invite, revoke, connect, worker, env, status)
 └── apps/
-    └── vant-desktop/           # Thin Tauri v2 desktop UI communicating with `vantd`
+    └── vant-desktop/           # Thin Tauri v2 companion app communicating with `vantd` over local IPC
 ```
 
 ---
 
 ## Quickstart
 
-### Build the Headless Workspace
+### 1. Start the Host Daemon (`vantd`)
 
 ```bash
-git clone https://github.com/John-Varghese-EH/Vant.git
-cd Vant
-cargo test --workspace --exclude vant-desktop
-cargo build --release -p vant-daemon -p vant-cli
+vantd --relay default --lan-discovery true --audit-log ~/.vant/audit.ndjson
 ```
 
-### Run on Your GPU Host
+### 2. Issue a Scoped Invite
 
 ```bash
-vantd --host 127.0.0.1:8384
-# Or inspect status and manage invites via CLI
-vant status
+vant invite --models qwen2.5-coder:32b --ttl 4h --max-concurrent 4 --renewable
 ```
 
-### Run on Your Client Laptop
+### 3. Connect & Configure Coding Agents Safely
 
 ```bash
-# Connect to a host and start the local loopback gateway on 127.0.0.1:11434
-vant connect <host-address>
-vant env claude
+vant connect vant://<invite-ticket>
+vant env claude --dry-run
+vant env claude --apply
+# Revert anytime:
+vant env restore claude
 ```
 
-### Desktop App (`apps/vant-desktop`)
+### 4. Benchmark P2P vs Local Loopback
 
 ```bash
-npm install
-npm run tauri build
+./scripts/bench-p2p.sh qwen2.5-coder:32b
 ```
 
 ---
 
-## Supported Integrations
+## Good First Issues
 
-Vant provides scoped localhost endpoints (`http://127.0.0.1:11434`) and reversible launcher helpers for:
+Contributions are welcome across modular crate boundaries:
 
-- **Claude Code (`claude`):** Translates `/v1/messages` to the connected backend and sets onboarding flags with automatic backup/restore on exit.
-- **OpenAI Codex CLI (`codex`):** Translates `/v1/responses` (including tool calls and streaming deltas) and merges `~/.codex/config.toml` non-destructively.
-- **OpenCode, Aider, Cursor, & Continue:** Standard OpenAI-compatible (`/v1/*`) and Ollama (`/api/*`) endpoints.
+- **`vant-core`**: Add extra OTLP resource attributes or custom policy rules in `policy.rs` and `telemetry.rs`.
+- **`vant-net`**: Extend `PeerEndpoint` diagnostics and path-change event reporting in `iroh_transport.rs`.
+- **`vant-proxy`**: Add OpenAI Responses API tool-call edge-case fixtures to `tests/conformance.rs`.
+- **`vant-runtime`**: Add GPU VRAM telemetry probes for ROCm (`rocm-smi`) and Apple Silicon (`sysctl`) in `split.rs`.
+- **`vant-cli`**: Add shell completion generation (`clap_complete`) for zsh, bash, and fish.
 
----
-
-## Security Architecture
-
-- **Mutual Cryptographic Identity:** Ed25519 identity keys with Noise-XX (`Curve25519 + ChaCha20-Poly1305 + BLAKE2s`) transport encryption and Short Authentication String (SAS) verification during pairing.
-- **Localhost Hardening:** Strict `Host` header validation to block DNS rebinding, zero implicit trust for loopback IPs on admin endpoints, and an explicit inference-route allowlist.
-- **Hardware Trust Tiers:** Documented in [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for development setup and threat model details.
 
 ---
 
-## Experimental / Future Capabilities
+## License
 
-The following components are experimental and decoupled from the core remote-GPU sharing path:
-
-- **Distributed LAN Layer Splitting (`prima.cpp`):** Experimental multi-machine model sharding over LAN.
-- **Media / Container Recipes:** Optional Docker Compose templates (such as ComfyUI) for local workstation orchestration.
-
----
-
-## Documentation
-
-- [SECURITY.md](SECURITY.md) - Vulnerability disclosure, 3-Tier Hardware Trust Matrix, and localhost protections
-- [CONTRIBUTING.md](CONTRIBUTING.md) - Workspace layout, development workflow, and PR checklist
-- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) - Contributor Covenant v2.1
-- [CHANGELOG.md](CHANGELOG.md) - Release and architecture changelog
-
----
-
-## Author & License
-
-Created by **John Varghese (J0X)**.
-
-Licensed under the **Apache License, Version 2.0**. See [LICENSE](LICENSE) for details.
+Created by **John Varghese (J0X)** and released under the **Apache License, Version 2.0**. See [LICENSE](LICENSE).
