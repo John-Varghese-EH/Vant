@@ -1,8 +1,14 @@
 use clap::{Parser, Subcommand};
 use serde::Deserialize;
 use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::RwLock;
 use vant_core::{AccessToken, NodeIdentity, RevocationStore, VantInvite};
 use vant_net::{IrohConfig, IrohTransport, RelayConfig};
+use vant_runtime::{
+    bind_coordinator_worker_tunnel, bind_rpc_endpoint, format_llama_server_rpc_args,
+    serve_rpc_worker, spawn_local_rpc_server,
+};
 
 #[derive(Parser, Debug)]
 #[command(name = "vant", version, about = "Vant Remote GPU Sharing & Coding-Agent Gateway CLI")]
@@ -16,7 +22,7 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// Start or print instructions for the headless vantd service
+    /// Start or print instructions for the headless vantd service or split coordinator
     Serve {
         #[arg(long, default_value = "default")]
         relay: String,
@@ -24,6 +30,26 @@ enum Commands {
         backend: String,
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         lan_discovery: bool,
+        /// Comma-separated Worker vant:// invites for distributed llama.cpp RPC split
+        #[arg(long, default_value = "")]
+        split_workers: String,
+        /// Model path for llama-server in split-compute mode
+        #[arg(long, default_value = "model.gguf")]
+        model: String,
+        /// Print llama-server --rpc command without launching the binary
+        #[arg(long, default_value_t = false)]
+        dry_run: bool,
+    },
+    /// Run a distributed split-compute RPC Worker node over iroh QUIC
+    Worker {
+        /// Local loopback port of llama.cpp rpc-server
+        #[arg(long, default_value_t = 50052)]
+        rpc_port: u16,
+        /// Optional rpc-server binary to spawn on 127.0.0.1:<rpc_port>
+        #[arg(long)]
+        spawn_rpc_server: Option<String>,
+        #[arg(long, default_value = "default")]
+        relay: String,
     },
     /// Issue a capability-scoped vant:// invite ticket
     Invite {
@@ -151,11 +177,66 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             relay,
             backend,
             lan_discovery,
+            split_workers,
+            model,
+            dry_run,
         } => {
-            println!(
-                "Start headless daemon with:\n  vantd --relay {} --backend {} --lan-discovery {}",
-                relay, backend, lan_discovery
-            );
+            let invites: Vec<String> = split_workers
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+
+            if invites.is_empty() {
+                println!(
+                    "Start headless daemon with:\n  vantd --relay {} --backend {} --lan-discovery {}",
+                    relay, backend, lan_discovery
+                );
+            } else {
+                let identity = NodeIdentity::load_or_create(Some(&data_dir))?;
+                let coord_ep = bind_rpc_endpoint(&identity, &parse_relay_config(&relay)).await?;
+                let mut bindings = Vec::new();
+                let mut addrs = Vec::new();
+                for ticket in &invites {
+                    let invite = VantInvite::decode(ticket)?;
+                    let binding = bind_coordinator_worker_tunnel(&coord_ep, &invite).await?;
+                    println!(
+                        "Connected RPC worker -> local {} (RTT: {}ms)",
+                        binding.local_addr, binding.rtt_ms
+                    );
+                    addrs.push(binding.local_addr);
+                    bindings.push(binding);
+                }
+                let args = format_llama_server_rpc_args(&model, &addrs, 8080);
+                println!("llama-server {}", args.join(" "));
+                if !dry_run {
+                    println!("Coordinator tunnels active. Press Ctrl+C to stop.");
+                    tokio::signal::ctrl_c().await?;
+                }
+                drop(bindings);
+                coord_ep.close().await;
+            }
+        }
+        Commands::Worker {
+            rpc_port,
+            spawn_rpc_server,
+            relay,
+        } => {
+            let identity = Arc::new(NodeIdentity::load_or_create(Some(&data_dir))?);
+            let _child = if let Some(bin) = spawn_rpc_server {
+                Some(spawn_local_rpc_server(&bin, rpc_port)?)
+            } else {
+                None
+            };
+            let ep = bind_rpc_endpoint(&identity, &parse_relay_config(&relay)).await?;
+            let rev_path = data_dir.join("revoked_tokens.json");
+            let revocations = Arc::new(RwLock::new(RevocationStore::load_or_create(&rev_path)?));
+            println!("Vant RPC Worker listening on iroh EndpointId {}", ep.id());
+            println!("Bridging authenticated /vant/rpc/2 streams to 127.0.0.1:{}", rpc_port);
+            let task = tokio::spawn(serve_rpc_worker(ep.clone(), identity, revocations, rpc_port));
+            tokio::signal::ctrl_c().await?;
+            task.abort();
+            ep.close().await;
         }
         Commands::Invite {
             models,

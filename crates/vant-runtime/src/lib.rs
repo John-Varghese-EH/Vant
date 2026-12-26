@@ -1,6 +1,18 @@
+pub mod backends;
+pub mod quota;
+pub mod split;
+
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use thiserror::Error;
+
+pub use backends::{BackendInfo, BackendRegistry, HttpEngineBackend, InferenceBackend};
+pub use quota::{QuotaError, QuotaManager, QuotaPermit};
+pub use split::{
+    bind_coordinator_worker_tunnel, bind_rpc_endpoint, format_llama_server_rpc_args,
+    serve_rpc_worker, spawn_local_rpc_server, RpcHandshake, RpcHandshakeAck, SplitError,
+    WorkerHardwareInfo, WorkerTunnelBinding, VANT_RPC_ALPN,
+};
 
 #[derive(Debug, Error)]
 pub enum RuntimeError {
@@ -17,6 +29,7 @@ pub enum BackendKind {
     Vllm,
     Sglang,
     LlamaServer,
+    LmStudio,
     RpcSplit,
 }
 
@@ -26,6 +39,7 @@ impl BackendKind {
             "vllm" => Self::Vllm,
             "sglang" => Self::Sglang,
             "llama" | "llama-server" | "llama_server" | "llamacpp" => Self::LlamaServer,
+            "lmstudio" | "lm-studio" | "lm_studio" => Self::LmStudio,
             "rpc" | "rpc-split" | "prima" => Self::RpcSplit,
             _ => Self::Ollama,
         }
@@ -37,6 +51,7 @@ impl BackendKind {
             Self::Vllm => 8000,
             Self::Sglang => 30000,
             Self::LlamaServer => 8080,
+            Self::LmStudio => 1234,
             Self::RpcSplit => 8080,
         }
     }
@@ -44,7 +59,9 @@ impl BackendKind {
     pub fn models_path(self) -> &'static str {
         match self {
             Self::Ollama => "/api/tags",
-            Self::Vllm | Self::Sglang | Self::LlamaServer | Self::RpcSplit => "/v1/models",
+            Self::Vllm | Self::Sglang | Self::LlamaServer | Self::LmStudio | Self::RpcSplit => {
+                "/v1/models"
+            }
         }
     }
 }
