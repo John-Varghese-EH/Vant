@@ -44,6 +44,15 @@ impl CliHandler {
             "stop" => {
                 Self::handle_stop(&args[2..]).await
             }
+            "restore" => {
+                let restored = crate::integrations::restore_all_integrations()?;
+                if restored.is_empty() {
+                    println!("No active Vant integration overrides found.");
+                } else {
+                    println!("Restored original configurations for: {}", restored.join(", "));
+                }
+                Ok(())
+            }
             "help" | "--help" | "-h" => {
                 Self::print_help();
                 Ok(())
@@ -76,6 +85,7 @@ impl CliHandler {
         println!("  vant cp <source> <alias>             Create a model alias (e.g. claude-3-5-sonnet)");
         println!("  vant ps                              List loaded models in memory");
         println!("  vant stop <model>                    Unload a model from memory");
+        println!("  vant restore                         Restore all external app configs backed up by Vant");
         println!();
         println!("SUPPORTED INTEGRATIONS (vant launch):");
         for item in IntegrationCatalog::all() {
@@ -251,7 +261,9 @@ impl CliHandler {
         }
 
         println!("Launching {} with model '{}'...", integration.display_name(), chosen_model);
-        integration.execute(&chosen_model, &passthrough_args, &clean_endpoint)?;
+        let exec_res = integration.execute(&chosen_model, &passthrough_args, &clean_endpoint);
+        let _ = integration.restore_config();
+        exec_res?;
         Ok(())
     }
 

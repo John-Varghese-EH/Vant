@@ -483,6 +483,12 @@ export interface IntegrationMetadata {
 export const vantListIntegrations = () =>
   safeInvoke<IntegrationMetadata[]>('vant_list_integrations');
 
+export const vantListActiveBackups = () =>
+  safeInvoke<string[]>('vant_list_active_backups');
+
+export const vantRestoreIntegrations = () =>
+  safeInvoke<string[]>('vant_restore_integrations');
+
 export const vantLaunchIntegration = (id: string, model: string, configOnly: boolean = false) =>
   safeInvoke<string>('vant_launch_integration', { id, model, configOnly, config_only: configOnly });
 

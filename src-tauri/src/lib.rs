@@ -757,6 +757,7 @@ async fn connect_to_url(
 async fn disconnect_from_host(state: tauri::State<'_, AppState>) -> Result<(), String> {
     let mut client = state.client.lock().await;
     client.disconnect().await;
+    let _ = crate::integrations::restore_all_integrations();
     Ok(())
 }
 
@@ -1036,6 +1037,7 @@ async fn start_api_proxy(state: tauri::State<'_, AppState>) -> Result<(), String
 async fn stop_api_proxy(state: tauri::State<'_, AppState>) -> Result<(), String> {
     let mut proxy = state.api_proxy.lock().await;
     proxy.stop().await;
+    let _ = crate::integrations::restore_all_integrations();
     Ok(())
 }
 
@@ -1248,6 +1250,16 @@ async fn set_window_accent(
 #[tauri::command]
 async fn vant_list_integrations() -> Result<Vec<crate::integrations::IntegrationMetadata>, String> {
     Ok(crate::integrations::list_integrations_meta())
+}
+
+#[tauri::command]
+async fn vant_list_active_backups() -> Result<Vec<String>, String> {
+    Ok(crate::integrations::list_active_integration_backups())
+}
+
+#[tauri::command]
+async fn vant_restore_integrations() -> Result<Vec<String>, String> {
+    crate::integrations::restore_all_integrations()
 }
 
 #[tauri::command]
@@ -1552,6 +1564,7 @@ pub fn run() {
                         });
                     }
                     "quit" => {
+                        let _ = crate::integrations::restore_all_integrations();
                         app.exit(0);
                     }
                     _ => {}
@@ -1650,6 +1663,8 @@ pub fn run() {
             set_window_accent,
             // Vant Integrations & Aliases
             vant_list_integrations,
+            vant_list_active_backups,
+            vant_restore_integrations,
             vant_launch_integration,
             open_external_url,
             vant_list_model_aliases,
@@ -1663,6 +1678,14 @@ pub fn run() {
             prima_get_logs,
             get_tunnel_qr_data_url,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run application");
+        .build(tauri::generate_context!())
+        .expect("failed to build application")
+        .run(|_app_handle, event| {
+            if matches!(
+                event,
+                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+            ) {
+                let _ = crate::integrations::restore_all_integrations();
+            }
+        });
 }

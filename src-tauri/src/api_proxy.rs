@@ -20,6 +20,7 @@ pub struct ProxyState {
     pub api_key: Option<String>,
     pub p2p_client: Arc<tokio::sync::Mutex<ClientConnection>>,
     pub settings: Arc<tokio::sync::Mutex<crate::settings::SettingsStore>>,
+    pub bound_port: u16,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -61,23 +62,6 @@ impl ApiProxyHandle {
 
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
-        let proxy_state = ProxyState {
-            api_key: api_key.clone(),
-            p2p_client,
-            settings,
-        };
-
-        let cors = CorsLayer::new()
-            .allow_origin(Any)
-            .allow_methods(Any)
-            .allow_headers(Any);
-
-        let app = Router::new()
-            .route("/", any(proxy_handler_root))
-            .route("/{*path}", any(proxy_handler))
-            .layer(cors)
-            .with_state(Arc::new(proxy_state));
-
         let candidates = [port, port.saturating_add(1), 8787];
         let mut bound_listener = None;
         let mut bound_port = port;
@@ -98,6 +82,24 @@ impl ApiProxyHandle {
 
         let listener = bound_listener
             .ok_or_else(|| format!("Failed to bind API proxy ({})", last_err))?;
+
+        let proxy_state = ProxyState {
+            api_key: api_key.clone(),
+            p2p_client,
+            settings,
+            bound_port,
+        };
+
+        let cors = CorsLayer::new()
+            .allow_origin(Any)
+            .allow_methods(Any)
+            .allow_headers(Any);
+
+        let app = Router::new()
+            .route("/", any(proxy_handler_root))
+            .route("/{*path}", any(proxy_handler))
+            .layer(cors)
+            .with_state(Arc::new(proxy_state));
 
         log::info!("Transparent HTTP proxy started on http://127.0.0.1:{}", bound_port);
 
@@ -447,24 +449,30 @@ async fn handle_proxy_request(
                 client_state.proxy_http_request(proxy_req.clone()).await
             };
             if let Ok(mut rx) = rx {
-                if let Some(val) = rx.recv().await {
+                let mut full_body = Vec::new();
+                while let Some(val) = rx.recv().await {
                     if let Ok(chunk) = serde_json::from_value::<HttpProxyResponseChunk>(val) {
                         if let Some(b64) = chunk.data_base64 {
                             if let Ok(bytes) = BASE64.decode(b64) {
-                                if let Ok(mut json) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-                                    if let Some(data) = json.get_mut("data").and_then(|d| d.as_array_mut()) {
-                                        aggregated_models.append(data);
-                                    } else if let Some(models) = json.get_mut("models").and_then(|m| m.as_array_mut()) {
-                                        aggregated_models.append(models);
-                                    }
-                                }
+                                full_body.extend_from_slice(&bytes);
                             }
+                        }
+                        if chunk.done {
+                            break;
                         }
                     }
                 }
+                state.p2p_client.lock().await.remove_proxy_router(&proxy_req.req_id).await;
+                if let Ok(mut json) = serde_json::from_slice::<serde_json::Value>(&full_body) {
+                    if let Some(data) = json.get_mut("data").and_then(|d| d.as_array_mut()) {
+                        aggregated_models.append(data);
+                    } else if let Some(models) = json.get_mut("models").and_then(|m| m.as_array_mut()) {
+                        aggregated_models.append(models);
+                    }
+                }
             }
-        } else {
-            // Check local upstream engine (Ollama :11434 or prima.cpp :8080)
+        } else if settings.inference_port != state.bound_port {
+            // Check local upstream engine (Ollama or prima.cpp on a different port)
             let client = reqwest::Client::builder()
                 .timeout(std::time::Duration::from_millis(1500))
                 .build()
@@ -590,7 +598,22 @@ async fn handle_proxy_request(
     }
 
     if !is_connected {
-        // Universal fallback: proxy to local upstream engine (Ollama :11434 or prima.cpp :8080)
+        if settings.inference_port == state.bound_port {
+            let error_body = serde_json::json!({
+                "error": {
+                    "message": "Not connected to a remote Host and local inference port conflicts with Vant proxy port.",
+                    "type": "connection_error"
+                }
+            });
+            let mut headers = HeaderMap::new();
+            headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                headers,
+                axum::response::Json(error_body).to_string()
+            ).into_response();
+        }
+        // Universal fallback: proxy to local upstream engine (Ollama or prima.cpp)
         let local_url = format!("http://127.0.0.1:{}{}", settings.inference_port, path);
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(300))
@@ -723,12 +746,14 @@ async fn handle_proxy_request(
     
     if !first_chunk.done {
         tokio::spawn(async move {
+            let mut client_aborted = false;
             while let Some(chunk_val) = rx.recv().await {
                 if let Ok(chunk) = serde_json::from_value::<HttpProxyResponseChunk>(chunk_val) {
                     if let Some(b64) = chunk.data_base64 {
                         if let Ok(bytes) = BASE64.decode(b64) {
                             if !bytes.is_empty()
                                 && tx.send(Ok(bytes.into())).await.is_err() {
+                                    client_aborted = true;
                                     break;
                                 }
                         }
@@ -737,6 +762,13 @@ async fn handle_proxy_request(
                         break;
                     }
                 }
+            }
+            if client_aborted {
+                let cancel_payload = serde_json::to_vec(&serde_json::json!({
+                    "action": "http_proxy_cancel",
+                    "req_id": req_id_clone
+                })).unwrap_or_default();
+                let _ = client_clone.lock().await.send_payload(&cancel_payload).await;
             }
             client_clone.lock().await.remove_proxy_router(&req_id_clone).await;
         });
@@ -1097,8 +1129,17 @@ async fn dispatch_internal_http(
     path: &str,
     body_bytes: Vec<u8>,
 ) -> Result<Vec<u8>, String> {
+    dispatch_internal_http_with_method(state, "POST", path, body_bytes).await
+}
+
+async fn dispatch_internal_http_with_method(
+    state: Arc<ProxyState>,
+    method: &str,
+    path: &str,
+    body_bytes: Vec<u8>,
+) -> Result<Vec<u8>, String> {
+    let settings = state.settings.lock().await.get();
     let body_bytes = if path == "/v1/chat/completions" {
-        let settings = state.settings.lock().await.get();
         apply_proxy_inference_overrides(body_bytes, path, &settings)
     } else {
         body_bytes
@@ -1117,10 +1158,18 @@ async fn dispatch_internal_http(
         let proxy_req = HttpProxyRequest {
             action: "http_proxy".to_string(),
             req_id: req_id.clone(),
-            method: "POST".to_string(),
+            method: method.to_string(),
             path: path.to_string(),
-            headers: vec![("content-type".to_string(), "application/json".to_string())],
-            body_base64: Some(BASE64.encode(&body_bytes)),
+            headers: if body_bytes.is_empty() {
+                vec![]
+            } else {
+                vec![("content-type".to_string(), "application/json".to_string())]
+            },
+            body_base64: if body_bytes.is_empty() {
+                None
+            } else {
+                Some(BASE64.encode(&body_bytes))
+            },
             target_port: None,
         };
 
@@ -1146,11 +1195,19 @@ async fn dispatch_internal_http(
         state.p2p_client.lock().await.remove_proxy_router(&req_id).await;
         Ok(accumulated)
     } else {
+        if settings.inference_port == state.bound_port {
+            return Err("Not connected to a remote Host and local inference port conflicts with Vant proxy port.".to_string());
+        }
         let client = reqwest::Client::new();
-        let url = format!("http://127.0.0.1:11434{}", path);
-        let res = client.post(&url)
-            .header("Content-Type", "application/json")
-            .body(body_bytes)
+        let url = format!("http://127.0.0.1:{}{}", settings.inference_port, path);
+        let req_method = reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::POST);
+        let mut req_builder = client.request(req_method, &url);
+        if !body_bytes.is_empty() {
+            req_builder = req_builder
+                .header("Content-Type", "application/json")
+                .body(body_bytes);
+        }
+        let res = req_builder
             .send()
             .await
             .map_err(|e| format!("Local HTTP error: {}", e))?;
@@ -1168,8 +1225,8 @@ async fn dispatch_internal_stream(
     let path = path.to_string();
 
     tokio::spawn(async move {
+        let settings = state.settings.lock().await.get();
         let body_bytes = if path == "/v1/chat/completions" {
-            let settings = state.settings.lock().await.get();
             apply_proxy_inference_overrides(body_bytes, &path, &settings)
         } else {
             body_bytes
@@ -1182,6 +1239,20 @@ async fn dispatch_internal_stream(
                 is_connected = true;
             }
         }
+
+        // Line-buffer incoming bytes so split SSE JSON lines are never dropped
+        let mut line_buf: Vec<u8> = Vec::new();
+        let flush_lines = |buf: &mut Vec<u8>| -> Vec<String> {
+            let mut out = Vec::new();
+            while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+                let line_bytes: Vec<u8> = buf.drain(..=pos).collect();
+                let line = String::from_utf8_lossy(&line_bytes).trim_end_matches(&['\r', '\n'][..]).to_string();
+                if !line.is_empty() {
+                    out.push(line);
+                }
+            }
+            out
+        };
 
         if is_connected {
             let req_id = uuid::Uuid::new_v4().to_string();
@@ -1203,13 +1274,20 @@ async fn dispatch_internal_stream(
                 client.proxy_http_request(proxy_req).await
             };
 
+            let mut client_aborted = false;
             if let Ok(mut proxy_rx) = rx_res {
                 while let Some(chunk_val) = proxy_rx.recv().await {
                     if let Ok(chunk) = serde_json::from_value::<HttpProxyResponseChunk>(chunk_val) {
                         if let Some(b64) = chunk.data_base64 {
                             if let Ok(b) = BASE64.decode(b64) {
-                                let str_chunk = String::from_utf8_lossy(&b).to_string();
-                                if tx.send(Ok(str_chunk)).await.is_err() {
+                                line_buf.extend_from_slice(&b);
+                                for line in flush_lines(&mut line_buf) {
+                                    if tx.send(Ok(line)).await.is_err() {
+                                        client_aborted = true;
+                                        break;
+                                    }
+                                }
+                                if client_aborted {
                                     break;
                                 }
                             }
@@ -1220,10 +1298,23 @@ async fn dispatch_internal_stream(
                     }
                 }
             }
+            if !client_aborted && !line_buf.is_empty() {
+                let rem = String::from_utf8_lossy(&line_buf).trim().to_string();
+                if !rem.is_empty() {
+                    let _ = tx.send(Ok(rem)).await;
+                }
+            }
+            if client_aborted {
+                let cancel_payload = serde_json::to_vec(&serde_json::json!({
+                    "action": "http_proxy_cancel",
+                    "req_id": req_id
+                })).unwrap_or_default();
+                let _ = state.p2p_client.lock().await.send_payload(&cancel_payload).await;
+            }
             state.p2p_client.lock().await.remove_proxy_router(&req_id).await;
-        } else {
+        } else if settings.inference_port != state.bound_port {
             let client = reqwest::Client::new();
-            let url = format!("http://127.0.0.1:11434{}", path);
+            let url = format!("http://127.0.0.1:{}{}", settings.inference_port, path);
             if let Ok(mut res) = client.post(&url)
                 .header("Content-Type", "application/json")
                 .header("Accept", "text/event-stream")
@@ -1232,9 +1323,22 @@ async fn dispatch_internal_stream(
                 .await
             {
                 while let Ok(Some(chunk)) = res.chunk().await {
-                    let str_chunk = String::from_utf8_lossy(&chunk).to_string();
-                    if tx.send(Ok(str_chunk)).await.is_err() {
+                    line_buf.extend_from_slice(&chunk);
+                    let mut closed = false;
+                    for line in flush_lines(&mut line_buf) {
+                        if tx.send(Ok(line)).await.is_err() {
+                            closed = true;
+                            break;
+                        }
+                    }
+                    if closed {
                         break;
+                    }
+                }
+                if !line_buf.is_empty() {
+                    let rem = String::from_utf8_lossy(&line_buf).trim().to_string();
+                    if !rem.is_empty() {
+                        let _ = tx.send(Ok(rem)).await;
                     }
                 }
             }
@@ -1269,8 +1373,8 @@ pub async fn handle_anthropic_messages(
         if let Some(dm) = default_m {
             resolved_model = dm;
         } else if let Ok(models_bytes) = tokio::time::timeout(
-            std::time::Duration::from_millis(2000),
-            dispatch_internal_http(state.clone(), "/v1/models", Vec::new()),
+            std::time::Duration::from_millis(2500),
+            dispatch_internal_http_with_method(state.clone(), "GET", "/v1/models", Vec::new()),
         )
         .await
         .unwrap_or(Err("timeout".to_string()))
@@ -1284,6 +1388,27 @@ pub async fn handle_anthropic_messages(
                     .and_then(|s| s.as_str())
                 {
                     resolved_model = first_id.to_string();
+                }
+            }
+        }
+        if resolved_model.starts_with("claude-") {
+            if let Ok(tags_bytes) = tokio::time::timeout(
+                std::time::Duration::from_millis(2500),
+                dispatch_internal_http_with_method(state.clone(), "GET", "/api/tags", Vec::new()),
+            )
+            .await
+            .unwrap_or(Err("timeout".to_string()))
+            {
+                if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&tags_bytes) {
+                    if let Some(first_id) = json
+                        .get("models")
+                        .and_then(|d| d.as_array())
+                        .and_then(|arr| arr.first())
+                        .and_then(|m| m.get("name").or_else(|| m.get("model")))
+                        .and_then(|s| s.as_str())
+                    {
+                        resolved_model = first_id.to_string();
+                    }
                 }
             }
         }
@@ -1737,28 +1862,124 @@ pub async fn handle_openai_responses(
 
     let mut messages = Vec::new();
     if let Some(instructions) = responses_req.get("instructions").and_then(|i| i.as_str()) {
-        messages.push(serde_json::json!({
-            "role": "system",
-            "content": instructions
-        }));
-    }
-
-    if let Some(input_arr) = responses_req.get("input").and_then(|i| i.as_array()) {
-        for item in input_arr {
-            let role = item.get("role").and_then(|r| r.as_str()).unwrap_or("user");
-            let content = item.get("content").and_then(|c| c.as_str()).unwrap_or("");
+        if !instructions.trim().is_empty() {
             messages.push(serde_json::json!({
-                "role": role,
-                "content": content
+                "role": "system",
+                "content": instructions
             }));
         }
     }
 
-    let chat_payload = serde_json::json!({
+    let extract_text = |val: &serde_json::Value| -> String {
+        if let Some(s) = val.as_str() {
+            return s.to_string();
+        }
+        if let Some(arr) = val.as_array() {
+            let mut out = String::new();
+            for block in arr {
+                if let Some(t) = block.get("text").and_then(|v| v.as_str()) {
+                    if !out.is_empty() {
+                        out.push('\n');
+                    }
+                    out.push_str(t);
+                }
+            }
+            return out;
+        }
+        String::new()
+    };
+
+    if let Some(input_str) = responses_req.get("input").and_then(|i| i.as_str()) {
+        messages.push(serde_json::json!({
+            "role": "user",
+            "content": input_str
+        }));
+    } else if let Some(input_arr) = responses_req.get("input").and_then(|i| i.as_array()) {
+        for item in input_arr {
+            let item_type = item.get("type").and_then(|t| t.as_str()).unwrap_or("message");
+            if item_type == "function_call" {
+                let call_id = item.get("call_id").or_else(|| item.get("id")).and_then(|s| s.as_str()).unwrap_or("call_1");
+                let name = item.get("name").and_then(|s| s.as_str()).unwrap_or("");
+                let arguments = item.get("arguments").and_then(|s| s.as_str()).unwrap_or("{}");
+                messages.push(serde_json::json!({
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": call_id,
+                        "type": "function",
+                        "function": { "name": name, "arguments": arguments }
+                    }]
+                }));
+            } else if item_type == "function_call_output" {
+                let call_id = item.get("call_id").and_then(|s| s.as_str()).unwrap_or("call_1");
+                let output_val = item.get("output").map(|v| {
+                    if let Some(s) = v.as_str() { s.to_string() } else { v.to_string() }
+                }).unwrap_or_default();
+                messages.push(serde_json::json!({
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "content": output_val
+                }));
+            } else {
+                let role = item.get("role").and_then(|r| r.as_str()).unwrap_or("user");
+                let content = item.get("content").map(extract_text).unwrap_or_default();
+                if !content.is_empty() || role != "user" {
+                    messages.push(serde_json::json!({
+                        "role": role,
+                        "content": content
+                    }));
+                }
+            }
+        }
+    }
+
+    let mut chat_payload = serde_json::json!({
         "model": resolved_model,
         "messages": messages,
         "stream": stream,
     });
+    if let Some(t) = responses_req.get("temperature").and_then(|v| v.as_f64()) {
+        chat_payload["temperature"] = serde_json::json!(t);
+    }
+    if let Some(tp) = responses_req.get("top_p").and_then(|v| v.as_f64()) {
+        chat_payload["top_p"] = serde_json::json!(tp);
+    }
+    if let Some(mt) = responses_req.get("max_output_tokens").and_then(|v| v.as_u64()) {
+        chat_payload["max_tokens"] = serde_json::json!(mt);
+    }
+    if let Some(tools) = responses_req.get("tools").and_then(|t| t.as_array()) {
+        let mut oa_tools = Vec::new();
+        for tool in tools {
+            let t_type = tool.get("type").and_then(|s| s.as_str()).unwrap_or("function");
+            if t_type == "function" {
+                let name = tool.get("name").and_then(|s| s.as_str())
+                    .or_else(|| tool.get("function").and_then(|f| f.get("name")).and_then(|s| s.as_str()))
+                    .unwrap_or("");
+                if !name.is_empty() {
+                    let desc = tool.get("description")
+                        .or_else(|| tool.get("function").and_then(|f| f.get("description")))
+                        .cloned()
+                        .unwrap_or(serde_json::json!(""));
+                    let params = tool.get("parameters")
+                        .or_else(|| tool.get("function").and_then(|f| f.get("parameters")))
+                        .cloned()
+                        .unwrap_or(serde_json::json!({ "type": "object", "properties": {} }));
+                    oa_tools.push(serde_json::json!({
+                        "type": "function",
+                        "function": {
+                            "name": name,
+                            "description": desc,
+                            "parameters": params
+                        }
+                    }));
+                }
+            }
+        }
+        if !oa_tools.is_empty() {
+            chat_payload["tools"] = serde_json::json!(oa_tools);
+        }
+    }
+
     let chat_body_bytes = serde_json::to_vec(&chat_payload).unwrap_or_default();
     let resp_id = format!("resp_{}", uuid::Uuid::new_v4().simple());
 
@@ -1770,13 +1991,46 @@ pub async fn handle_openai_responses(
             }
         };
 
-        let mut output_text = String::new();
+        let mut output_items = Vec::new();
         if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&res_bytes) {
             if let Some(choice) = json.get("choices").and_then(|c| c.get(0)) {
-                if let Some(txt) = choice.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()) {
-                    output_text = txt.to_string();
+                if let Some(msg) = choice.get("message") {
+                    if let Some(txt) = msg.get("content").and_then(|c| c.as_str()) {
+                        if !txt.is_empty() {
+                            output_items.push(serde_json::json!({
+                                "id": format!("msg_{}", uuid::Uuid::new_v4().simple()),
+                                "type": "message",
+                                "role": "assistant",
+                                "content": [
+                                    { "type": "output_text", "text": txt }
+                                ]
+                            }));
+                        }
+                    }
+                    if let Some(calls) = msg.get("tool_calls").and_then(|c| c.as_array()) {
+                        for call in calls {
+                            let call_id = call.get("id").and_then(|s| s.as_str()).unwrap_or("call_1");
+                            let name = call.get("function").and_then(|f| f.get("name")).and_then(|s| s.as_str()).unwrap_or("");
+                            let args = call.get("function").and_then(|f| f.get("arguments")).and_then(|s| s.as_str()).unwrap_or("{}");
+                            output_items.push(serde_json::json!({
+                                "id": format!("fc_{}", uuid::Uuid::new_v4().simple()),
+                                "type": "function_call",
+                                "call_id": call_id,
+                                "name": name,
+                                "arguments": args
+                            }));
+                        }
+                    }
                 }
             }
+        }
+        if output_items.is_empty() {
+            output_items.push(serde_json::json!({
+                "id": format!("msg_{}", uuid::Uuid::new_v4().simple()),
+                "type": "message",
+                "role": "assistant",
+                "content": [{ "type": "output_text", "text": "" }]
+            }));
         }
 
         let resp_json = serde_json::json!({
@@ -1784,16 +2038,7 @@ pub async fn handle_openai_responses(
             "object": "response",
             "model": model,
             "status": "completed",
-            "output": [
-                {
-                    "id": format!("msg_{}", uuid::Uuid::new_v4().simple()),
-                    "type": "message",
-                    "role": "assistant",
-                    "content": [
-                        { "type": "output_text", "text": output_text }
-                    ]
-                }
-            ]
+            "output": output_items
         });
 
         let mut headers = HeaderMap::new();
@@ -1806,7 +2051,6 @@ pub async fn handle_openai_responses(
     let model_str = model.to_string();
 
     tokio::spawn(async move {
-        // response.created
         let created_ev = format!(
             "event: response.created\ndata: {}\n\n",
             serde_json::json!({
@@ -1816,17 +2060,10 @@ pub async fn handle_openai_responses(
         );
         let _ = tx.send(Ok(created_ev.into())).await;
 
-        // response.output_item.added
-        let item_ev = format!(
-            "event: response.output_item.added\ndata: {}\n\n",
-            serde_json::json!({
-                "type": "response.output_item.added",
-                "response_id": resp_id,
-                "output_index": 0,
-                "item": { "id": format!("msg_{}", resp_id), "type": "message", "role": "assistant", "content": [] }
-            })
-        );
-        let _ = tx.send(Ok(item_ev.into())).await;
+        let mut next_output_index: usize = 0;
+        let mut msg_output_index: Option<usize> = None;
+        let mut msg_item_id: Option<String> = None;
+        let mut tool_items: std::collections::HashMap<usize, (usize, String, String, String)> = std::collections::HashMap::new();
 
         let mut stream_rx = dispatch_internal_stream(state, "/v1/chat/completions", chat_body_bytes).await;
         while let Some(chunk_res) = stream_rx.recv().await {
@@ -1842,18 +2079,92 @@ pub async fn handle_openai_responses(
                             if let Some(delta) = json.get("choices").and_then(|c| c.get(0)).and_then(|c| c.get("delta")) {
                                 if let Some(txt) = delta.get("content").and_then(|s| s.as_str()) {
                                     if !txt.is_empty() {
+                                        let out_idx = match msg_output_index {
+                                            Some(idx) => idx,
+                                            None => {
+                                                let idx = next_output_index;
+                                                next_output_index += 1;
+                                                let item_id = format!("msg_{}", uuid::Uuid::new_v4().simple());
+                                                msg_output_index = Some(idx);
+                                                msg_item_id = Some(item_id.clone());
+                                                let item_ev = format!(
+                                                    "event: response.output_item.added\ndata: {}\n\n",
+                                                    serde_json::json!({
+                                                        "type": "response.output_item.added",
+                                                        "response_id": resp_id,
+                                                        "output_index": idx,
+                                                        "item": { "id": item_id, "type": "message", "role": "assistant", "content": [] }
+                                                    })
+                                                );
+                                                if tx.send(Ok(item_ev.into())).await.is_err() {
+                                                    return;
+                                                }
+                                                idx
+                                            }
+                                        };
                                         let text_delta = format!(
                                             "event: response.output_text.delta\ndata: {}\n\n",
                                             serde_json::json!({
                                                 "type": "response.output_text.delta",
                                                 "response_id": resp_id,
-                                                "output_index": 0,
+                                                "output_index": out_idx,
                                                 "content_index": 0,
                                                 "delta": txt
                                             })
                                         );
                                         if tx.send(Ok(text_delta.into())).await.is_err() {
                                             return;
+                                        }
+                                    }
+                                }
+                                if let Some(calls) = delta.get("tool_calls").and_then(|c| c.as_array()) {
+                                    for call in calls {
+                                        let oa_idx = call.get("index").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
+                                        let entry = tool_items.entry(oa_idx).or_insert_with(|| {
+                                            let idx = next_output_index;
+                                            next_output_index += 1;
+                                            let item_id = format!("fc_{}", uuid::Uuid::new_v4().simple());
+                                            let call_id = call.get("id").and_then(|s| s.as_str()).filter(|s| !s.is_empty()).unwrap_or("call_1").to_string();
+                                            let name = call.get("function").and_then(|f| f.get("name")).and_then(|s| s.as_str()).unwrap_or("").to_string();
+                                            (idx, item_id, call_id, name)
+                                        });
+                                        let (out_idx, item_id, call_id, name) = entry.clone();
+                                        if call.get("id").is_some() || call.get("function").and_then(|f| f.get("name")).is_some() {
+                                            let item_ev = format!(
+                                                "event: response.output_item.added\ndata: {}\n\n",
+                                                serde_json::json!({
+                                                    "type": "response.output_item.added",
+                                                    "response_id": resp_id,
+                                                    "output_index": out_idx,
+                                                    "item": {
+                                                        "id": item_id,
+                                                        "type": "function_call",
+                                                        "call_id": call_id,
+                                                        "name": name,
+                                                        "arguments": ""
+                                                    }
+                                                })
+                                            );
+                                            if tx.send(Ok(item_ev.into())).await.is_err() {
+                                                return;
+                                            }
+                                        }
+                                        if let Some(args_delta) = call.get("function").and_then(|f| f.get("arguments")).and_then(|s| s.as_str()) {
+                                            if !args_delta.is_empty() {
+                                                let args_ev = format!(
+                                                    "event: response.function_call_arguments.delta\ndata: {}\n\n",
+                                                    serde_json::json!({
+                                                        "type": "response.function_call_arguments.delta",
+                                                        "response_id": resp_id,
+                                                        "item_id": item_id,
+                                                        "output_index": out_idx,
+                                                        "delta": args_delta
+                                                    })
+                                                );
+                                                if tx.send(Ok(args_ev.into())).await.is_err() {
+                                                    return;
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1864,7 +2175,19 @@ pub async fn handle_openai_responses(
             }
         }
 
-        // response.completed
+        if let (Some(idx), Some(item_id)) = (msg_output_index, msg_item_id) {
+            let done_ev = format!(
+                "event: response.output_item.done\ndata: {}\n\n",
+                serde_json::json!({
+                    "type": "response.output_item.done",
+                    "response_id": resp_id,
+                    "output_index": idx,
+                    "item": { "id": item_id, "type": "message", "status": "completed" }
+                })
+            );
+            let _ = tx.send(Ok(done_ev.into())).await;
+        }
+
         let completed_ev = format!(
             "event: response.completed\ndata: {}\n\n",
             serde_json::json!({

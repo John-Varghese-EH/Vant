@@ -8,6 +8,8 @@ import { StatusDot } from './common/StatusDot';
 import { useToast } from './common/Toast';
 import {
   vantListIntegrations,
+  vantListActiveBackups,
+  vantRestoreIntegrations,
   vantLaunchIntegration,
   vantListModelAliases,
   vantSetModelAlias,
@@ -62,6 +64,8 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
 
   // Backend integrations & aliases state
   const [backendIntegrations, setBackendIntegrations] = useState<IntegrationMetadata[]>([]);
+  const [activeBackups, setActiveBackups] = useState<string[]>([]);
+  const [restoringAll, setRestoringAll] = useState(false);
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [newAliasKey, setNewAliasKey] = useState('');
   const [newAliasTarget, setNewAliasTarget] = useState('');
@@ -140,14 +144,33 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
 
   const refreshData = async () => {
     try {
-      const [integrationsList, aliasMap] = await Promise.all([
+      const [integrationsList, aliasMap, backupsList] = await Promise.all([
         vantListIntegrations(),
         vantListModelAliases(),
+        vantListActiveBackups().catch(() => [] as string[]),
       ]);
       setBackendIntegrations(integrationsList || []);
       setAliases(aliasMap || {});
+      setActiveBackups(backupsList || []);
     } catch (e) {
       console.warn('Failed to load Vant integrations or aliases:', e);
+    }
+  };
+
+  const handleRestoreAll = async () => {
+    setRestoringAll(true);
+    try {
+      const restored = await vantRestoreIntegrations();
+      if (restored && restored.length > 0) {
+        toast.success('Original Configs Restored', `Reverted: ${restored.join(', ')}`);
+      } else {
+        toast.info('Nothing to Restore', 'All external tool configs are already in their original state.');
+      }
+      await refreshData();
+    } catch (err: any) {
+      toast.error('Restore Failed', typeof err === 'string' ? err : err?.message || 'Unknown error');
+    } finally {
+      setRestoringAll(false);
     }
   };
 
@@ -535,6 +558,34 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
       {/* Tab 1: Integrations Catalog */}
       {activeTab === 'integrations' && (
         <div className="flex flex-col gap-md">
+          {activeBackups.length > 0 && (
+            <div
+              className="glass-card flex flex-wrap items-center justify-between gap-sm"
+              style={{
+                padding: '10px 14px',
+                borderColor: 'rgba(139, 92, 246, 0.35)',
+                background: 'rgba(139, 92, 246, 0.08)',
+              }}
+            >
+              <div className="flex items-center gap-sm text-xs">
+                <Icon name="restore" size={16} className="text-accent" />
+                <span>
+                  Vant config overrides active for:{' '}
+                  <strong className="text-mono">{activeBackups.join(', ')}</strong>.{' '}
+                  Automatically reverted when Vant closes or disconnects.
+                </span>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleRestoreAll}
+                disabled={restoringAll}
+              >
+                <Icon name="undo" size={14} />
+                {restoringAll ? 'Restoring...' : 'Restore Original Configs'}
+              </Button>
+            </div>
+          )}
           {/* Controls Bar */}
           <div className="flex flex-wrap items-center justify-between gap-sm">
             <div className="segmented-control">

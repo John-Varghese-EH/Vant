@@ -1,9 +1,69 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::model_alias::get_user_home_dir;
+
+/// Idempotently backs up `path` to `<path>.vant.bak`, or writes `<path>.vant.created`
+/// if `path` did not exist prior to Vant's injection. Never overwrites an existing backup.
+pub fn safe_backup_file(path: &Path) -> Result<Option<PathBuf>, String> {
+    let bak = PathBuf::from(format!("{}.vant.bak", path.display()));
+    let created = PathBuf::from(format!("{}.vant.created", path.display()));
+
+    // Preserve the original pre-Vant state if a backup/sentinel already exists.
+    if bak.exists() {
+        return Ok(Some(bak));
+    }
+    if created.exists() {
+        return Ok(None);
+    }
+
+    if path.exists() {
+        if let Some(parent) = bak.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        fs::copy(path, &bak).map_err(|e| format!("Backup failed for {}: {}", path.display(), e))?;
+        Ok(Some(bak))
+    } else {
+        if let Some(parent) = created.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        fs::write(&created, b"vant-created-marker")
+            .map_err(|e| format!("Failed to write marker {}: {}", created.display(), e))?;
+        Ok(None)
+    }
+}
+
+/// Restores `path` from `<path>.vant.bak` or deletes `path` if `<path>.vant.created` exists.
+/// Returns `Ok(true)` if a Vant modification was reverted, `Ok(false)` if nothing was active.
+pub fn safe_restore_file(path: &Path) -> Result<bool, String> {
+    let bak = PathBuf::from(format!("{}.vant.bak", path.display()));
+    let created = PathBuf::from(format!("{}.vant.created", path.display()));
+
+    if bak.exists() {
+        fs::copy(&bak, path).map_err(|e| format!("Restore failed for {}: {}", path.display(), e))?;
+        let _ = fs::remove_file(&bak);
+        let _ = fs::remove_file(&created);
+        return Ok(true);
+    }
+
+    if created.exists() {
+        if path.exists() {
+            fs::remove_file(path).map_err(|e| format!("Remove failed for {}: {}", path.display(), e))?;
+        }
+        let _ = fs::remove_file(&created);
+        return Ok(true);
+    }
+
+    Ok(false)
+}
+
+pub fn has_active_backup(path: &Path) -> bool {
+    let bak = PathBuf::from(format!("{}.vant.bak", path.display()));
+    let created = PathBuf::from(format!("{}.vant.created", path.display()));
+    bak.exists() || created.exists()
+}
 
 pub trait Runner: Send + Sync {
     fn id(&self) -> &str;
@@ -121,6 +181,7 @@ impl Editor for ClaudeCodeIntegration {
     fn inject_config(&self, _model: &str, _endpoint: &str) -> Result<String, String> {
         // Onboarding bypass: set hasCompletedOnboarding to true in ~/.claude.json
         let config_path = get_user_home_dir().join(".claude.json");
+        let _ = safe_backup_file(&config_path)?;
         let mut json_val: serde_json::Value = if config_path.exists() {
             let data = fs::read_to_string(&config_path).unwrap_or_else(|_| "{}".to_string());
             serde_json::from_str(&data).unwrap_or(serde_json::json!({}))
@@ -143,22 +204,11 @@ impl Editor for ClaudeCodeIntegration {
 
 impl RestorableIntegration for ClaudeCodeIntegration {
     fn backup_config(&self) -> Result<Option<PathBuf>, String> {
-        let config_path = get_user_home_dir().join(".claude.json");
-        if config_path.exists() {
-            let bak = get_user_home_dir().join(".claude.json.vant.bak");
-            fs::copy(&config_path, &bak).map_err(|e| format!("Backup failed: {}", e))?;
-            Ok(Some(bak))
-        } else {
-            Ok(None)
-        }
+        safe_backup_file(&get_user_home_dir().join(".claude.json"))
     }
 
     fn restore_config(&self) -> Result<(), String> {
-        let bak = get_user_home_dir().join(".claude.json.vant.bak");
-        let config_path = get_user_home_dir().join(".claude.json");
-        if bak.exists() {
-            fs::copy(&bak, &config_path).map_err(|e| format!("Restore failed: {}", e))?;
-        }
+        let _ = safe_restore_file(&get_user_home_dir().join(".claude.json"))?;
         Ok(())
     }
 }
@@ -217,11 +267,57 @@ impl Editor for CodexCliIntegration {
         let dir = get_user_home_dir().join(".codex");
         let _ = fs::create_dir_all(&dir);
         let config_path = dir.join("config.toml");
+        let _ = safe_backup_file(&config_path)?;
 
-        let toml_content = format!(
+        let existing = if config_path.exists() {
+            fs::read_to_string(&config_path).unwrap_or_default()
+        } else {
+            String::new()
+        };
+
+        // Preserve all user sections ([tui], [projects], [plugins], [mcp_servers], etc.)
+        // while replacing only top-level model_provider/model and [model_providers.vant].
+        let mut preserved_lines = Vec::new();
+        let mut in_section = false;
+        let mut in_vant_section = false;
+
+        for line in existing.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('[') && !trimmed.starts_with("[[") {
+                in_section = true;
+                in_vant_section = trimmed == "[model_providers.vant]";
+                if in_vant_section {
+                    continue;
+                }
+            } else if trimmed.starts_with("[[") {
+                in_section = true;
+                in_vant_section = false;
+            }
+
+            if in_vant_section {
+                continue;
+            }
+            if !in_section
+                && (trimmed.starts_with("model_provider")
+                    || trimmed.starts_with("model ")
+                    || trimmed.starts_with("model="))
+            {
+                continue;
+            }
+            preserved_lines.push(line);
+        }
+
+        let remainder = preserved_lines.join("\n").trim_start_matches('\n').to_string();
+        let header = format!(
             "model_provider = \"vant\"\nmodel = \"{}\"\n\n[model_providers.vant]\nname = \"Vant Local\"\nbase_url = \"{}/v1\"\nwire_api = \"responses\"\n",
             model, endpoint
         );
+
+        let toml_content = if remainder.is_empty() {
+            header
+        } else {
+            format!("{}\n{}", header, remainder)
+        };
 
         fs::write(&config_path, &toml_content)
             .map_err(|e| format!("Failed to write {}: {}", config_path.display(), e))?;
@@ -231,22 +327,11 @@ impl Editor for CodexCliIntegration {
 
 impl RestorableIntegration for CodexCliIntegration {
     fn backup_config(&self) -> Result<Option<PathBuf>, String> {
-        let config_path = get_user_home_dir().join(".codex").join("config.toml");
-        if config_path.exists() {
-            let bak = get_user_home_dir().join(".codex").join("config.toml.vant.bak");
-            fs::copy(&config_path, &bak).map_err(|e| format!("Backup failed: {}", e))?;
-            Ok(Some(bak))
-        } else {
-            Ok(None)
-        }
+        safe_backup_file(&get_user_home_dir().join(".codex").join("config.toml"))
     }
 
     fn restore_config(&self) -> Result<(), String> {
-        let bak = get_user_home_dir().join(".codex").join("config.toml.vant.bak");
-        let config_path = get_user_home_dir().join(".codex").join("config.toml");
-        if bak.exists() {
-            fs::copy(&bak, &config_path).map_err(|e| format!("Restore failed: {}", e))?;
-        }
+        let _ = safe_restore_file(&get_user_home_dir().join(".codex").join("config.toml"))?;
         Ok(())
     }
 }
@@ -305,21 +390,33 @@ impl Editor for OpenCodeIntegration {
         let dir = get_user_home_dir().join(".config").join("opencode");
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("opencode.json");
+        let _ = safe_backup_file(&path)?;
 
-        let payload = serde_json::json!({
-            "$schema": "https://opencode.ai",
-            "provider": {
-                "vant": {
-                    "npm": "@ai-sdk/openai-compatible",
-                    "name": "Vant",
-                    "options": { "baseURL": format!("{}/v1", endpoint) },
-                    "models": {
-                        model: { "name": model }
-                    }
-                }
-            },
-            "model": format!("vant/{}", model)
-        });
+        let mut payload: serde_json::Value = if path.exists() {
+            let data = fs::read_to_string(&path).unwrap_or_else(|_| "{}".to_string());
+            serde_json::from_str(&data).unwrap_or(serde_json::json!({}))
+        } else {
+            serde_json::json!({})
+        };
+
+        if let Some(obj) = payload.as_object_mut() {
+            obj.entry("$schema").or_insert_with(|| serde_json::json!("https://opencode.ai"));
+            let providers = obj.entry("provider").or_insert_with(|| serde_json::json!({}));
+            if let Some(p_obj) = providers.as_object_mut() {
+                p_obj.insert(
+                    "vant".to_string(),
+                    serde_json::json!({
+                        "npm": "@ai-sdk/openai-compatible",
+                        "name": "Vant",
+                        "options": { "baseURL": format!("{}/v1", endpoint) },
+                        "models": {
+                            model: { "name": model }
+                        }
+                    }),
+                );
+            }
+            obj.insert("model".to_string(), serde_json::json!(format!("vant/{}", model)));
+        }
 
         fs::write(&path, serde_json::to_string_pretty(&payload).unwrap())
             .map_err(|e| format!("Failed to write {}: {}", path.display(), e))?;
@@ -329,22 +426,11 @@ impl Editor for OpenCodeIntegration {
 
 impl RestorableIntegration for OpenCodeIntegration {
     fn backup_config(&self) -> Result<Option<PathBuf>, String> {
-        let path = get_user_home_dir().join(".config").join("opencode").join("opencode.json");
-        if path.exists() {
-            let bak = get_user_home_dir().join(".config").join("opencode").join("opencode.json.vant.bak");
-            fs::copy(&path, &bak).map_err(|e| format!("Backup failed: {}", e))?;
-            Ok(Some(bak))
-        } else {
-            Ok(None)
-        }
+        safe_backup_file(&get_user_home_dir().join(".config").join("opencode").join("opencode.json"))
     }
 
     fn restore_config(&self) -> Result<(), String> {
-        let bak = get_user_home_dir().join(".config").join("opencode").join("opencode.json.vant.bak");
-        let path = get_user_home_dir().join(".config").join("opencode").join("opencode.json");
-        if bak.exists() {
-            fs::copy(&bak, &path).map_err(|e| format!("Restore failed: {}", e))?;
-        }
+        let _ = safe_restore_file(&get_user_home_dir().join(".config").join("opencode").join("opencode.json"))?;
         Ok(())
     }
 }
@@ -395,6 +481,7 @@ impl Editor for FactoryDroidIntegration {
         let dir = get_user_home_dir().join(".factory");
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("config.json");
+        let _ = safe_backup_file(&path)?;
 
         let mut config_val = if path.exists() {
             let data = fs::read_to_string(&path).unwrap_or_else(|_| "{}".to_string());
@@ -418,22 +505,11 @@ impl Editor for FactoryDroidIntegration {
 
 impl RestorableIntegration for FactoryDroidIntegration {
     fn backup_config(&self) -> Result<Option<PathBuf>, String> {
-        let path = get_user_home_dir().join(".factory").join("config.json");
-        if path.exists() {
-            let bak = get_user_home_dir().join(".factory").join("config.json.vant.bak");
-            fs::copy(&path, &bak).map_err(|e| format!("Backup failed: {}", e))?;
-            Ok(Some(bak))
-        } else {
-            Ok(None)
-        }
+        safe_backup_file(&get_user_home_dir().join(".factory").join("config.json"))
     }
 
     fn restore_config(&self) -> Result<(), String> {
-        let bak = get_user_home_dir().join(".factory").join("config.json.vant.bak");
-        let path = get_user_home_dir().join(".factory").join("config.json");
-        if bak.exists() {
-            fs::copy(&bak, &path).map_err(|e| format!("Restore failed: {}", e))?;
-        }
+        let _ = safe_restore_file(&get_user_home_dir().join(".factory").join("config.json"))?;
         Ok(())
     }
 }
@@ -487,6 +563,7 @@ impl Editor for DeepSeekHarnessIntegration {
         let dir = get_user_home_dir().join(".deepseek");
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("config.json");
+        let _ = safe_backup_file(&path)?;
 
         let payload = serde_json::json!({
             "base_url": format!("{}/v1", endpoint),
@@ -502,22 +579,11 @@ impl Editor for DeepSeekHarnessIntegration {
 
 impl RestorableIntegration for DeepSeekHarnessIntegration {
     fn backup_config(&self) -> Result<Option<PathBuf>, String> {
-        let path = get_user_home_dir().join(".deepseek").join("config.json");
-        if path.exists() {
-            let bak = get_user_home_dir().join(".deepseek").join("config.json.vant.bak");
-            fs::copy(&path, &bak).map_err(|e| format!("Backup failed: {}", e))?;
-            Ok(Some(bak))
-        } else {
-            Ok(None)
-        }
+        safe_backup_file(&get_user_home_dir().join(".deepseek").join("config.json"))
     }
 
     fn restore_config(&self) -> Result<(), String> {
-        let bak = get_user_home_dir().join(".deepseek").join("config.json.vant.bak");
-        let path = get_user_home_dir().join(".deepseek").join("config.json");
-        if bak.exists() {
-            fs::copy(&bak, &path).map_err(|e| format!("Restore failed: {}", e))?;
-        }
+        let _ = safe_restore_file(&get_user_home_dir().join(".deepseek").join("config.json"))?;
         Ok(())
     }
 }
@@ -568,6 +634,7 @@ impl Editor for HermesAgentIntegration {
         let dir = get_user_home_dir().join(".hermes");
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("config.yaml");
+        let _ = safe_backup_file(&path)?;
 
         let yaml = format!(
             "model:\n  provider: custom\n  base_url: {}/v1\n  api_key: vant\n  default: {}\n",
@@ -582,22 +649,11 @@ impl Editor for HermesAgentIntegration {
 
 impl RestorableIntegration for HermesAgentIntegration {
     fn backup_config(&self) -> Result<Option<PathBuf>, String> {
-        let path = get_user_home_dir().join(".hermes").join("config.yaml");
-        if path.exists() {
-            let bak = get_user_home_dir().join(".hermes").join("config.yaml.vant.bak");
-            fs::copy(&path, &bak).map_err(|e| format!("Backup failed: {}", e))?;
-            Ok(Some(bak))
-        } else {
-            Ok(None)
-        }
+        safe_backup_file(&get_user_home_dir().join(".hermes").join("config.yaml"))
     }
 
     fn restore_config(&self) -> Result<(), String> {
-        let bak = get_user_home_dir().join(".hermes").join("config.yaml.vant.bak");
-        let path = get_user_home_dir().join(".hermes").join("config.yaml");
-        if bak.exists() {
-            fs::copy(&bak, &path).map_err(|e| format!("Restore failed: {}", e))?;
-        }
+        let _ = safe_restore_file(&get_user_home_dir().join(".hermes").join("config.yaml"))?;
         Ok(())
     }
 }
@@ -663,6 +719,7 @@ impl Editor for OpenClawIntegration {
         let dir = get_user_home_dir().join(".openclaw");
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("openclaw.json");
+        let _ = safe_backup_file(&path)?;
 
         let payload = serde_json::json!({
             "models": {
@@ -692,22 +749,11 @@ impl Editor for OpenClawIntegration {
 
 impl RestorableIntegration for OpenClawIntegration {
     fn backup_config(&self) -> Result<Option<PathBuf>, String> {
-        let path = get_user_home_dir().join(".openclaw").join("openclaw.json");
-        if path.exists() {
-            let bak = get_user_home_dir().join(".openclaw").join("openclaw.json.vant.bak");
-            fs::copy(&path, &bak).map_err(|e| format!("Backup failed: {}", e))?;
-            Ok(Some(bak))
-        } else {
-            Ok(None)
-        }
+        safe_backup_file(&get_user_home_dir().join(".openclaw").join("openclaw.json"))
     }
 
     fn restore_config(&self) -> Result<(), String> {
-        let bak = get_user_home_dir().join(".openclaw").join("openclaw.json.vant.bak");
-        let path = get_user_home_dir().join(".openclaw").join("openclaw.json");
-        if bak.exists() {
-            fs::copy(&bak, &path).map_err(|e| format!("Restore failed: {}", e))?;
-        }
+        let _ = safe_restore_file(&get_user_home_dir().join(".openclaw").join("openclaw.json"))?;
         Ok(())
     }
 }
@@ -753,23 +799,28 @@ impl Runner for VsCodeIntegration {
     }
 }
 
+fn vscode_settings_path() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        get_user_home_dir().join("Library/Application Support/Code/User/settings.json")
+    } else if cfg!(windows) {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            PathBuf::from(appdata).join("Code/User/settings.json")
+        } else {
+            get_user_home_dir().join("AppData/Roaming/Code/User/settings.json")
+        }
+    } else {
+        get_user_home_dir().join(".config/Code/User/settings.json")
+    }
+}
+
 impl Editor for VsCodeIntegration {
     fn inject_config(&self, model: &str, endpoint: &str) -> Result<String, String> {
-        let settings_path = if cfg!(target_os = "macos") {
-            get_user_home_dir().join("Library/Application Support/Code/User/settings.json")
-        } else if cfg!(windows) {
-            if let Ok(appdata) = std::env::var("APPDATA") {
-                PathBuf::from(appdata).join("Code/User/settings.json")
-            } else {
-                get_user_home_dir().join("AppData/Roaming/Code/User/settings.json")
-            }
-        } else {
-            get_user_home_dir().join(".config/Code/User/settings.json")
-        };
+        let settings_path = vscode_settings_path();
 
         if let Some(parent) = settings_path.parent() {
             let _ = fs::create_dir_all(parent);
         }
+        let _ = safe_backup_file(&settings_path)?;
 
         let mut config_val = if settings_path.exists() {
             let data = fs::read_to_string(&settings_path).unwrap_or_else(|_| "{}".to_string());
@@ -792,9 +843,10 @@ impl Editor for VsCodeIntegration {
 
 impl RestorableIntegration for VsCodeIntegration {
     fn backup_config(&self) -> Result<Option<PathBuf>, String> {
-        Ok(None)
+        safe_backup_file(&vscode_settings_path())
     }
     fn restore_config(&self) -> Result<(), String> {
+        let _ = safe_restore_file(&vscode_settings_path())?;
         Ok(())
     }
 }
@@ -841,23 +893,28 @@ impl Runner for ClaudeDesktopIntegration {
     }
 }
 
+fn claude_desktop_config_path() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        get_user_home_dir().join("Library/Application Support/Claude/claude_desktop_config.json")
+    } else if cfg!(windows) {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            PathBuf::from(appdata).join("Claude/claude_desktop_config.json")
+        } else {
+            get_user_home_dir().join("AppData/Roaming/Claude/claude_desktop_config.json")
+        }
+    } else {
+        get_user_home_dir().join(".config/Claude/claude_desktop_config.json")
+    }
+}
+
 impl Editor for ClaudeDesktopIntegration {
     fn inject_config(&self, model: &str, endpoint: &str) -> Result<String, String> {
-        let config_path = if cfg!(target_os = "macos") {
-            get_user_home_dir().join("Library/Application Support/Claude/claude_desktop_config.json")
-        } else if cfg!(windows) {
-            if let Ok(appdata) = std::env::var("APPDATA") {
-                PathBuf::from(appdata).join("Claude/claude_desktop_config.json")
-            } else {
-                get_user_home_dir().join("AppData/Roaming/Claude/claude_desktop_config.json")
-            }
-        } else {
-            get_user_home_dir().join(".config/Claude/claude_desktop_config.json")
-        };
+        let config_path = claude_desktop_config_path();
 
         if let Some(parent) = config_path.parent() {
             let _ = fs::create_dir_all(parent);
         }
+        let _ = safe_backup_file(&config_path)?;
 
         let mut config_val = if config_path.exists() {
             let data = fs::read_to_string(&config_path).unwrap_or_else(|_| "{}".to_string());
@@ -879,9 +936,10 @@ impl Editor for ClaudeDesktopIntegration {
 
 impl RestorableIntegration for ClaudeDesktopIntegration {
     fn backup_config(&self) -> Result<Option<PathBuf>, String> {
-        Ok(None)
+        safe_backup_file(&claude_desktop_config_path())
     }
     fn restore_config(&self) -> Result<(), String> {
+        let _ = safe_restore_file(&claude_desktop_config_path())?;
         Ok(())
     }
 }
@@ -980,6 +1038,55 @@ pub struct IntegrationMetadata {
     pub name: String,
     pub description: String,
     pub is_installed: bool,
+}
+
+pub fn all_managed_config_paths() -> Vec<(&'static str, PathBuf)> {
+    let home = get_user_home_dir();
+    vec![
+        ("claude", home.join(".claude.json")),
+        ("codex", home.join(".codex").join("config.toml")),
+        ("opencode", home.join(".config").join("opencode").join("opencode.json")),
+        ("droid", home.join(".factory").join("config.json")),
+        ("deepseek", home.join(".deepseek").join("config.json")),
+        ("hermes", home.join(".hermes").join("config.yaml")),
+        ("openclaw", home.join(".openclaw").join("openclaw.json")),
+        ("vscode", vscode_settings_path()),
+        ("claude-desktop", claude_desktop_config_path()),
+    ]
+}
+
+/// Lists integration IDs that currently have an active Vant backup/injection marker.
+pub fn list_active_integration_backups() -> Vec<String> {
+    all_managed_config_paths()
+        .into_iter()
+        .filter(|(_, p)| has_active_backup(p))
+        .map(|(id, _)| id.to_string())
+        .collect()
+}
+
+/// Restores all external tool configurations that were modified by Vant back to their
+/// exact pre-Vant state. Returns the list of restored integration IDs.
+pub fn restore_all_integrations() -> Result<Vec<String>, String> {
+    let mut restored = Vec::new();
+    let mut errors = Vec::new();
+    for (id, path) in all_managed_config_paths() {
+        match safe_restore_file(&path) {
+            Ok(true) => {
+                log::info!("[Integrations] Restored original config for '{}' ({})", id, path.display());
+                restored.push(id.to_string());
+            }
+            Ok(false) => {}
+            Err(e) => {
+                log::error!("[Integrations] Failed to restore '{}' ({}): {}", id, path.display(), e);
+                errors.push(format!("{}: {}", id, e));
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(restored)
+    } else {
+        Err(errors.join("; "))
+    }
 }
 
 pub fn list_integrations_meta() -> Vec<IntegrationMetadata> {
