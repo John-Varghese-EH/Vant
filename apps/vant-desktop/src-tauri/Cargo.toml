@@ -3,7 +3,6 @@ name = "vant-desktop"
 version.workspace = true
 description = "Vant - Zero-VPN, Scoped Remote GPU Sharing and Coding-Agent Gateway"
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 license.workspace = true
 edition.workspace = true

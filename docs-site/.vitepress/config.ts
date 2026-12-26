@@ -3,6 +3,7 @@ import { defineConfig } from 'vitepress';
 export default defineConfig({
   title: 'Vant',
   description: 'Zero-VPN, Scoped Remote GPU Sharing and Coding-Agent Gateway',
+  base: '/Vant/',
   cleanUrls: true,
   themeConfig: {
     nav: [
