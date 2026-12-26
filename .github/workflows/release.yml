@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -106,18 +108,46 @@ jobs:
           includeUpdaterJson: false
 
   publish-release:
-    name: Generate SHA256SUMS & Publish
+    name: Generate SBOM, SHA256SUMS, Cosign & Publish
     needs: [build-headless, build-desktop]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: release-files/vant-sbom.cdx.json
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: release-files/vant-sbom.spdx.json
       - name: Generate SHA256SUMS.txt
         run: |
           mkdir -p release-files
           find artifacts -type f -exec mv {} release-files/ \;
           (cd release-files && sha256sum * > SHA256SUMS.txt)
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+      - name: Sign release archives and SHA256SUMS with Cosign
+        run: |
+          for f in release-files/*.tar.gz release-files/*.zip release-files/SHA256SUMS.txt; do
+            [ -f "$f" ] || continue
+            cosign sign-blob --yes \
+              --output-signature "${f}.sig" \
+              --output-certificate "${f}.pem" \
+              "$f"
+          done
+      - name: Generate SLSA Build Provenance Attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "release-files/*.tar.gz,release-files/*.zip,release-files/SHA256SUMS.txt"
       - uses: softprops/action-gh-release@v2
         with:
           files: release-files/*

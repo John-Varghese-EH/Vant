@@ -9,6 +9,7 @@ use vant_core::{
 use vant_runtime::BackendRegistry;
 
 pub struct DaemonIpcContext {
+    pub data_dir: PathBuf,
     pub identity: Arc<NodeIdentity>,
     pub endpoint_id: String,
     pub relay_urls: Vec<String>,
@@ -100,6 +101,30 @@ pub async fn handle_ipc_request(req: IpcRequest, ctx: &DaemonIpcContext) -> IpcR
             let list = ctx.backends.refresh_all().await;
             IpcResponse::success(serde_json::json!({ "backends": list }))
         }
+        IpcRequest::PoolList { pool } => {
+            match vant_core::PeerPool::load_or_create(&ctx.data_dir, &pool) {
+                Ok(p) => IpcResponse::success(serde_json::json!({ "pool": p })),
+                Err(e) => IpcResponse::err(format!("Failed to load pool: {}", e)),
+            }
+        }
+        IpcRequest::PoolSetState {
+            pool,
+            peer_id,
+            state,
+        } => match vant_core::PeerPool::load_or_create(&ctx.data_dir, &pool) {
+            Ok(mut p) => match p.set_state(&peer_id, state) {
+                Ok(()) => match p.save(&ctx.data_dir) {
+                    Ok(()) => IpcResponse::success(serde_json::json!({
+                        "pool": p.name,
+                        "peer_id": peer_id,
+                        "state": state,
+                    })),
+                    Err(e) => IpcResponse::err(format!("Failed to save pool: {}", e)),
+                },
+                Err(e) => IpcResponse::err(e.to_string()),
+            },
+            Err(e) => IpcResponse::err(format!("Failed to load pool: {}", e)),
+        },
         IpcRequest::Shutdown => {
             let _ = ctx.shutdown_tx.send(true);
             IpcResponse::success(serde_json::json!({ "shutting_down": true }))
@@ -200,6 +225,7 @@ mod tests {
         let identity = Arc::new(NodeIdentity::generate().unwrap());
         let (shutdown_tx, _shutdown_rx) = watch::channel(false);
         let ctx = Arc::new(DaemonIpcContext {
+            data_dir: dir.clone(),
             endpoint_id: identity.peer_id(),
             identity,
             relay_urls: vec![],

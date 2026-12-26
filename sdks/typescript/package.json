@@ -1,0 +1,15 @@
+{
+  "name": "@vant/sdk",
+  "version": "2.0.0",
+  "description": "Lightweight TypeScript SDK for Vant local IPC and hardened inference proxy",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "test": "node --test tests/client.test.ts"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

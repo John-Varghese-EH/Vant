@@ -21,9 +21,12 @@ vant-net.workspace = true
 vant-proxy.workspace = true
 vant-runtime.workspace = true
 vant-enterprise = { workspace = true, optional = true }
+ratatui = { version = "0.29", optional = true }
+crossterm = { version = "0.28", optional = true }
 
 [features]
-default = []
+default = ["tui"]
+tui = ["dep:ratatui", "dep:crossterm"]
 enterprise = ["dep:vant-enterprise"]
 
 [dev-dependencies]

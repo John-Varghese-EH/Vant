@@ -196,6 +196,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ipc_socket
         .unwrap_or_else(|| default_ipc_endpoint(&data_dir));
     let ipc_ctx = Arc::new(DaemonIpcContext {
+        data_dir: data_dir.clone(),
         identity: identity.clone(),
         endpoint_id: transport.endpoint_id().to_string(),
         relay_urls: relay_urls.clone(),

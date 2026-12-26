@@ -1,5 +1,6 @@
 pub mod host_filter;
 pub mod iroh_tunnel;
+pub mod scheduler;
 pub mod security;
 pub mod translate;
 
@@ -80,6 +81,7 @@ pub struct HttpUpstreamClient {
 impl HttpUpstreamClient {
     pub fn new(base_url: impl Into<String>, timeout: Duration) -> Self {
         let client = reqwest::Client::builder()
+            .no_proxy()
             .timeout(timeout)
             .build()
             .unwrap_or_default();
@@ -285,12 +287,24 @@ async fn handle_anthropic_gateway(
     if !is_stream {
         let oa_json: serde_json::Value = serde_json::from_slice(&resp.body).unwrap_or_default();
         let out = openai_to_anthropic_response(&orig_model, &oa_json);
-        return (
-            StatusCode::OK,
-            [(header::CONTENT_TYPE, "application/json")],
-            out.to_string(),
-        )
-            .into_response();
+        let mut out_headers = HeaderMap::new();
+        out_headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        for (k, v) in &resp.headers {
+            if k.eq_ignore_ascii_case("x-vant-peer-id")
+                || k.eq_ignore_ascii_case("x-vant-failover-count")
+            {
+                if let (Ok(name), Ok(val)) = (
+                    HeaderName::from_bytes(k.as_bytes()),
+                    HeaderValue::from_bytes(v.as_bytes()),
+                ) {
+                    out_headers.insert(name, val);
+                }
+            }
+        }
+        return (StatusCode::OK, out_headers, out.to_string()).into_response();
     }
 
     let raw_text = String::from_utf8_lossy(&resp.body).to_string();
@@ -302,15 +316,26 @@ async fn handle_anthropic_gateway(
     sse_chunks.extend(translator.finish());
     let sse_body = sse_chunks.join("");
 
-    (
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, "text/event-stream; charset=utf-8"),
-            (header::CACHE_CONTROL, "no-cache"),
-        ],
-        sse_body,
-    )
-        .into_response()
+    let mut out_headers = HeaderMap::new();
+    out_headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/event-stream; charset=utf-8"),
+    );
+    out_headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    for (k, v) in &resp.headers {
+        if k.eq_ignore_ascii_case("x-vant-peer-id")
+            || k.eq_ignore_ascii_case("x-vant-failover-count")
+        {
+            if let (Ok(name), Ok(val)) = (
+                HeaderName::from_bytes(k.as_bytes()),
+                HeaderValue::from_bytes(v.as_bytes()),
+            ) {
+                out_headers.insert(name, val);
+            }
+        }
+    }
+
+    (StatusCode::OK, out_headers, sse_body).into_response()
 }
 
 pub struct GatewayServer {

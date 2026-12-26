@@ -1,0 +1,38 @@
+[package]
+name = "vant-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+vant-core = { path = "../crates/vant-core" }
+vant-net = { path = "../crates/vant-net" }
+vant-proxy = { path = "../crates/vant-proxy" }
+
+[[bin]]
+name = "fuzz_token_decode"
+path = "fuzz_targets/fuzz_token_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_quic_frame"
+path = "fuzz_targets/fuzz_quic_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_proxy_headers_and_sse"
+path = "fuzz_targets/fuzz_proxy_headers_and_sse.rs"
+test = false
+doc = false
+bench = false

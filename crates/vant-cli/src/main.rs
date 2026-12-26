@@ -1,6 +1,9 @@
 mod env;
+mod mcp;
+#[cfg(feature = "tui")]
+mod top;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use env::{
     apply_config, preview_config_contents, render_shell_exports, restore_config, EnvTarget,
     ShellKind,
@@ -129,6 +132,55 @@ enum Commands {
     },
     /// Show local vantd daemon status
     Status,
+    /// Manage multi-host GPU compute pools
+    Pool {
+        #[command(subcommand)]
+        action: PoolCommands,
+    },
+    /// Run a native JSON-RPC 2.0 MCP server over stdio
+    Mcp(McpArgs),
+    /// Launch real-time terminal dashboard for GPU hosts and pools
+    Top,
+}
+
+#[derive(Subcommand, Debug)]
+enum PoolCommands {
+    /// Add a host invite ticket to a named pool
+    Add {
+        invite_ticket: String,
+        #[arg(long, default_value = "default")]
+        pool: String,
+        #[arg(long, default_value_t = 100)]
+        weight: u32,
+        #[arg(long)]
+        alias: Option<String>,
+    },
+    /// List peers in a pool
+    Ls {
+        #[arg(long, default_value = "default")]
+        pool: String,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// Remove a peer from a pool by endpoint_id or alias
+    Rm {
+        endpoint_id_or_alias: String,
+        #[arg(long, default_value = "default")]
+        pool: String,
+    },
+}
+
+#[derive(Args, Debug)]
+struct McpArgs {
+    /// Enable mutating tools such as vant_create_invite
+    #[arg(long, default_value_t = false)]
+    allow_mutations: bool,
+    /// Pool name inspected by MCP tools
+    #[arg(long, default_value = "default")]
+    pool: String,
+    /// Local proxy port reported by vant_node_health
+    #[arg(long, default_value_t = 11434)]
+    proxy_port: u16,
 }
 
 #[derive(Deserialize)]
@@ -490,6 +542,108 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "vantd is not running (no status file at {})",
                     status_path.display()
                 );
+            }
+        }
+        Commands::Pool { action } => match action {
+            PoolCommands::Add {
+                invite_ticket,
+                pool,
+                weight,
+                alias,
+            } => {
+                let invite = VantInvite::decode(&invite_ticket)?;
+                let mut loaded = vant_core::PeerPool::load_or_create(&data_dir, &pool)?;
+                loaded.add_or_update(vant_core::PoolPeerConfig {
+                    endpoint_id: invite.endpoint_id.clone(),
+                    alias: alias.clone(),
+                    invite_ticket,
+                    relay_urls: invite.relay_urls,
+                    direct_addrs: invite.direct_addrs,
+                    token: invite.token,
+                    allowed_models: Vec::new(),
+                    max_concurrent: 4,
+                    renewable: false,
+                    weight,
+                    state: vant_core::PeerState::Online,
+                });
+                loaded.save(&data_dir)?;
+                println!(
+                    "Added peer {} (weight {}) to pool '{}'",
+                    alias.unwrap_or(invite.endpoint_id),
+                    weight,
+                    pool
+                );
+            }
+            PoolCommands::Ls { pool, json } => {
+                let loaded = vant_core::PeerPool::load_or_create(&data_dir, &pool)?;
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&loaded)?);
+                } else if loaded.peers.is_empty() {
+                    println!("Pool '{}' has no peers.", pool);
+                } else {
+                    println!(
+                        "{:<18} {:<10} {:<8} {:<8} MODELS",
+                        "PEER", "STATE", "WEIGHT", "MAX_CONC"
+                    );
+                    for p in &loaded.peers {
+                        let name = p.alias.as_deref().unwrap_or(&p.endpoint_id);
+                        let short_name: String = name.chars().take(16).collect();
+                        let models = if p.allowed_models.is_empty() {
+                            "*".to_string()
+                        } else {
+                            p.allowed_models.join(",")
+                        };
+                        println!(
+                            "{:<18} {:<10} {:<8} {:<8} {}",
+                            short_name, p.state, p.weight, p.max_concurrent, models
+                        );
+                    }
+                }
+            }
+            PoolCommands::Rm {
+                endpoint_id_or_alias,
+                pool,
+            } => {
+                let mut loaded = vant_core::PeerPool::load_or_create(&data_dir, &pool)?;
+                let removed = loaded.remove(&endpoint_id_or_alias)?;
+                loaded.save(&data_dir)?;
+                println!("Removed peer {} from pool '{}'", removed.endpoint_id, pool);
+            }
+        },
+        Commands::Mcp(args) => {
+            let ipc_socket = if cfg!(windows) {
+                PathBuf::from(r"\\.\pipe\vantd")
+            } else if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+                PathBuf::from(runtime_dir).join("vantd.sock")
+            } else {
+                data_dir.join("vantd.sock")
+            };
+            let ctx = mcp::McpContext {
+                data_dir: data_dir.clone(),
+                ipc_socket,
+                proxy_port: args.proxy_port,
+                pool_name: args.pool,
+                allow_mutations: args.allow_mutations,
+            };
+            let stdin = tokio::io::BufReader::new(tokio::io::stdin());
+            let stdout = tokio::io::stdout();
+            mcp::run_mcp_stdio(stdin, stdout, ctx).await?;
+        }
+        Commands::Top => {
+            #[cfg(feature = "tui")]
+            {
+                let ipc_socket = if cfg!(windows) {
+                    PathBuf::from(r"\\.\pipe\vantd")
+                } else if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+                    PathBuf::from(runtime_dir).join("vantd.sock")
+                } else {
+                    data_dir.join("vantd.sock")
+                };
+                top::run_top_tui(ipc_socket, data_dir).await?;
+            }
+            #[cfg(not(feature = "tui"))]
+            {
+                return Err("vant top requires compiling vant-cli with the 'tui' feature".into());
             }
         }
     }

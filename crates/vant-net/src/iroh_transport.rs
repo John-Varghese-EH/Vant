@@ -67,6 +67,15 @@ pub enum ControlFrame {
     Pong {
         ts_nanos: u64,
     },
+    TelemetryRequest,
+    NodeTelemetry {
+        loaded_models: Vec<String>,
+        available_models: Vec<String>,
+        active_requests: u32,
+        max_concurrent: u32,
+        vram_free_mb: Option<u64>,
+        rtt_ms: u64,
+    },
     Error {
         code: u16,
         message: String,
@@ -87,6 +96,25 @@ pub async fn write_frame(send: &mut SendStream, frame: &ControlFrame) -> Result<
         .await
         .map_err(|e| NetError::Iroh(e.to_string()))?;
     Ok(())
+}
+
+/// Decodes a length-prefixed `ControlFrame` from raw bytes, enforcing `MAX_FRAME_BYTES`.
+pub fn decode_control_frame(bytes: &[u8]) -> Result<ControlFrame, NetError> {
+    if bytes.len() < 4 {
+        return Err(NetError::Iroh(
+            "frame truncated before length prefix".to_string(),
+        ));
+    }
+    let len = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    if len == 0 || len > MAX_FRAME_BYTES {
+        return Err(NetError::Iroh(format!("invalid frame length: {}", len)));
+    }
+    let rest = &bytes[4..];
+    if rest.len() < len {
+        return Err(NetError::Iroh("frame payload truncated".to_string()));
+    }
+    postcard::from_bytes(&rest[..len])
+        .map_err(|e| NetError::Iroh(format!("frame decode error: {}", e)))
 }
 
 pub async fn read_frame(recv: &mut RecvStream) -> Result<ControlFrame, NetError> {
@@ -501,6 +529,19 @@ pub async fn serve_iroh_connections(
                         match frame_res {
                             Ok(ControlFrame::Ping { ts_nanos }) => {
                                 if write_frame(&mut send, &ControlFrame::Pong { ts_nanos }).await.is_err() {
+                                    break;
+                                }
+                            }
+                            Ok(ControlFrame::TelemetryRequest) => {
+                                let frame = ControlFrame::NodeTelemetry {
+                                    loaded_models: Vec::new(),
+                                    available_models: verified.claims.allowed_models.clone(),
+                                    active_requests: sess_mgr.total_active() as u32,
+                                    max_concurrent: verified.claims.max_concurrent,
+                                    vram_free_mb: None,
+                                    rtt_ms: 0,
+                                };
+                                if write_frame(&mut send, &frame).await.is_err() {
                                     break;
                                 }
                             }

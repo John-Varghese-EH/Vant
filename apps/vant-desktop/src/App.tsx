@@ -3,13 +3,16 @@ import {
   connectViaInvite,
   DaemonSnapshot,
   fetchDaemonSnapshot,
+  fetchPoolPeers,
   fetchSecurityAndAudit,
   generateInviteQr,
   IssuedInviteResult,
   issueScopedInvite,
+  PoolPeerConfig,
   revokeToken,
   runVantEnv,
   SecurityAuditSnapshot,
+  setPoolPeerState,
   startLocalDaemon,
 } from './lib/ipc';
 
@@ -56,6 +59,7 @@ export function App() {
 
   // Split-compute workers state
   const [workers] = useState<WorkerRow[]>([]);
+  const [poolPeers, setPoolPeers] = useState<PoolPeerConfig[]>([]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -63,12 +67,14 @@ export function App() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [snap, sec] = await Promise.all([
+      const [snap, sec, peers] = await Promise.all([
         fetchDaemonSnapshot(),
         fetchSecurityAndAudit().catch(() => null),
+        fetchPoolPeers('default').catch(() => []),
       ]);
       setSnapshot(snap);
       if (sec) setSecurity(sec);
+      setPoolPeers(peers);
     } catch (err) {
       setNotice(String(err));
     }
@@ -543,6 +549,84 @@ export function App() {
                   </pre>
                 )}
               </form>
+
+              <div className="vant-card flex flex-col gap-3 p-5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">Pooled GPU Hosts</h3>
+                  <span className="text-xs" style={{ color: 'var(--vant-text-muted)' }}>
+                    {poolPeers.length} configured
+                  </span>
+                </div>
+                {poolPeers.length === 0 ? (
+                  <p className="text-xs" style={{ color: 'var(--vant-text-muted)' }}>
+                    No pooled hosts configured. Add hosts with{' '}
+                    <code className="font-mono-code">vant pool add &lt;invite&gt;</code>.
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {poolPeers.map((peer) => {
+                      const isDraining = peer.state === 'draining';
+                      const loadPct = peer.state === 'online' ? 25 : 0;
+                      return (
+                        <div
+                          key={peer.endpoint_id}
+                          className="flex flex-col gap-2 rounded-xl p-3"
+                          style={{
+                            backgroundColor: 'var(--vant-surface-subtle)',
+                            border: '1px solid var(--vant-border)',
+                          }}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono-code text-xs font-semibold">
+                                {peer.alias || `${peer.endpoint_id.slice(0, 14)}...`}
+                              </span>
+                              <span className="vant-pill text-[11px]">{peer.state}</span>
+                              <span className="text-[11px]" style={{ color: 'var(--vant-text-muted)' }}>
+                                weight {peer.weight}
+                              </span>
+                            </div>
+                            <button
+                              onClick={async () => {
+                                await setPoolPeerState(
+                                  'default',
+                                  peer.endpoint_id,
+                                  isDraining ? 'online' : 'draining',
+                                );
+                                await refreshAll();
+                              }}
+                              className="vant-btn px-2.5 py-1 text-xs"
+                            >
+                              {isDraining ? 'Resume' : 'Drain'}
+                            </button>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+                            <div
+                              className="h-full rounded-full transition-all"
+                              style={{
+                                width: `${loadPct}%`,
+                                backgroundColor: isDraining ? 'var(--vant-text-muted)' : '#10b981',
+                              }}
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {(peer.allowed_models.length > 0 ? peer.allowed_models : ['*']).map(
+                              (model) => (
+                                <span key={model} className="vant-pill font-mono-code text-[11px]">
+                                  {model}
+                                </span>
+                              ),
+                            )}
+                            <span className="ml-auto text-[11px]" style={{ color: 'var(--vant-text-muted)' }}>
+                              max {peer.max_concurrent} concurrent
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               <div className="vant-card grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
                 <div>

@@ -118,5 +118,37 @@ export const runVantEnv = (
 export const connectViaInvite = (ticket: string) =>
   callTauri<string>('connect_via_invite', { ticket });
 
+export type PeerState = 'online' | 'degraded' | 'offline' | 'draining';
+
+export interface PoolPeerConfig {
+  endpoint_id: string;
+  alias?: string | null;
+  invite_ticket: string;
+  relay_urls: string[];
+  direct_addrs: string[];
+  allowed_models: string[];
+  max_concurrent: number;
+  weight: number;
+  state: PeerState;
+}
+
+export interface PeerPoolData {
+  name: string;
+  peers: PoolPeerConfig[];
+}
+
+export const fetchPoolPeers = async (pool = 'default'): Promise<PoolPeerConfig[]> => {
+  if (!isTauri) return [];
+  const res = await callTauri<{ pool: PeerPoolData }>('daemon_pool_list', { pool });
+  return res.pool?.peers ?? [];
+};
+
+export const setPoolPeerState = (pool: string, peerId: string, state: PeerState) =>
+  callTauri<{ pool: string; peer_id: string; state: PeerState }>('daemon_pool_set_state', {
+    pool,
+    peerId,
+    state,
+  });
+
 export const generateInviteQr = (invite: string) =>
   callTauri<string>('generate_invite_qr', { invite });

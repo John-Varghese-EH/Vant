@@ -22,15 +22,27 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Clippy headless workspace
-        run: cargo clippy --workspace --exclude vant-desktop -- -D warnings
-      - name: Test headless workspace and conformance suite
-        run: cargo test --workspace --exclude vant-desktop
+        run: cargo clippy --workspace --exclude vant-desktop --features enterprise -- -D warnings
+      - name: Test headless workspace, enterprise, conformance, and chaos suites
+        run: cargo test --workspace --exclude vant-desktop --features enterprise
       - name: Check archived legacy cloudflare crate
         run: cargo check --manifest-path deprecated/cloudflare-tunnel/Cargo.toml
       - name: Supply-chain and license audit (cargo-deny)
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check licenses sources
+      - name: Check fuzz targets compile
+        run: cargo check --manifest-path fuzz/Cargo.toml
+      - name: Validate shell scripts
+        run: |
+          bash -n deploy/install/install.sh
+          bash -n deploy/airgap/build-airgap-bundle.sh
+          bash -n deploy/airgap/install-offline.sh
+          bash -n scripts/seed-good-first-issues.sh
+      - name: Test Python and TypeScript SDKs
+        run: |
+          PYTHONPATH=sdks/python python3 -m unittest discover -s sdks/python/tests -v
+          npm --prefix sdks/typescript test
 
   frontend:
     name: Desktop Frontend (TypeScript + Vite)

@@ -33,3 +33,32 @@ Vant binds a local HTTP gateway on `127.0.0.1:11434` on client machines. Because
 2. **No Loopback-IP Admin Trust:** Originating from `127.0.0.1` or `::1` never grants implicit administrative privileges. Management and control-plane actions require explicit scoped bearer tokens and are never exposed on the inference gateway port.
 3. **Strict Inference-Route Allowlisting:** Only explicit inference and model-discovery endpoints (`/api/tags`, `/api/show`, `/api/ps`, `/api/chat`, `/api/generate`, `/api/version`, `/v1/models`, `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/images/generations`) are accepted. Unlisted paths return `404 Not Found`.
 4. **Reversible External Configs:** When Vant modifies external developer tool configs (such as `~/.claude.json` or `~/.codex/config.toml`), original files are backed up idempotently and restored automatically on disconnect or exit.
+
+---
+
+## Verifying Release Integrity
+
+Every tagged Vant release publishes `SHA256SUMS.txt`, CycloneDX (`vant-sbom.cdx.json`) and SPDX (`vant-sbom.spdx.json`) SBOMs, keyless Sigstore Cosign signatures (`.sig` and `.pem`), and SLSA build provenance attestations.
+
+1. **Verify SHA-256 Checksum:**
+
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing
+```
+
+2. **Verify Cosign Signature:**
+
+```bash
+cosign verify-blob \
+  --certificate SHA256SUMS.txt.pem \
+  --signature SHA256SUMS.txt.sig \
+  --certificate-identity-regexp "^https://github\.com/John-Varghese-EH/Vant/" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  SHA256SUMS.txt
+```
+
+3. **Verify SLSA Build Provenance:**
+
+```bash
+gh attestation verify vant-x86_64-unknown-linux-gnu.tar.gz --repo John-Varghese-EH/Vant
+```

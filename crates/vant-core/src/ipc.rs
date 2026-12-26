@@ -16,6 +16,14 @@ pub enum IpcRequest {
         token_id: String,
     },
     Backends,
+    PoolList {
+        pool: String,
+    },
+    PoolSetState {
+        pool: String,
+        peer_id: String,
+        state: crate::PeerState,
+    },
     Shutdown,
 }
 

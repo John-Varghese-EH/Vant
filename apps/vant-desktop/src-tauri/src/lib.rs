@@ -184,6 +184,37 @@ async fn daemon_revoke_token(token_id: String) -> Result<serde_json::Value, Stri
     }
 }
 
+#[tauri::command]
+async fn daemon_pool_list(pool: String) -> Result<serde_json::Value, String> {
+    let resp = send_ipc(&IpcRequest::PoolList { pool }).await?;
+    if resp.ok {
+        Ok(resp.data.unwrap_or_default())
+    } else {
+        Err(resp.error.unwrap_or_else(|| "pool list failed".to_string()))
+    }
+}
+
+#[tauri::command]
+async fn daemon_pool_set_state(
+    pool: String,
+    peer_id: String,
+    state: vant_core::PeerState,
+) -> Result<serde_json::Value, String> {
+    let resp = send_ipc(&IpcRequest::PoolSetState {
+        pool,
+        peer_id,
+        state,
+    })
+    .await?;
+    if resp.ok {
+        Ok(resp.data.unwrap_or_default())
+    } else {
+        Err(resp
+            .error
+            .unwrap_or_else(|| "pool set state failed".to_string()))
+    }
+}
+
 #[derive(Serialize)]
 struct SecurityAuditSnapshot {
     local_proxy_url: String,
@@ -401,6 +432,8 @@ pub fn run() {
             start_local_daemon,
             daemon_issue_invite,
             daemon_revoke_token,
+            daemon_pool_list,
+            daemon_pool_set_state,
             get_security_and_audit,
             run_vant_env,
             connect_via_invite,
