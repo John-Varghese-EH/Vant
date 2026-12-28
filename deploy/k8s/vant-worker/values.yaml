@@ -1,0 +1,58 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/john-varghese-eh/vantd
+  tag: "2.0.0"
+  pullPolicy: IfNotPresent
+
+vant:
+  backend: "http://127.0.0.1:8000"
+  relayUrl: "https://relay.internal.example.com"
+  lanDiscovery: false
+  ollamaNoCloud: true
+
+policyToml: |
+  pinned_relays = ["https://relay.internal.example.com"]
+  disable_public_relays = true
+  block_cloud_fallback = true
+  allowed_model_formats = ["safetensors", "gguf"]
+  max_token_ttl_seconds = 3600
+  disable_self_update = true
+
+secret:
+  create: true
+  nodeIdentityHex: ""
+
+serviceAccount:
+  create: true
+  name: ""
+
+# Set gpuResourceName to "nvidia.com/gpu" or an NVIDIA MIG profile (e.g. "nvidia.com/mig-1g.10gb").
+sidecar:
+  enabled: true
+  name: vllm
+  image: "vllm/vllm-openai:latest"
+  args:
+    - "--model"
+    - "Qwen/Qwen2.5-Coder-32B-Instruct"
+    - "--host"
+    - "127.0.0.1"
+    - "--port"
+    - "8000"
+  gpuResourceName: "nvidia.com/gpu"
+  gpuCount: 1
+  resources:
+    requests:
+      cpu: "4"
+      memory: "16Gi"
+    limits:
+      cpu: "8"
+      memory: "32Gi"
+
+vantdResources:
+  requests:
+    cpu: "250m"
+    memory: "256Mi"
+  limits:
+    cpu: "1"
+    memory: "512Mi"

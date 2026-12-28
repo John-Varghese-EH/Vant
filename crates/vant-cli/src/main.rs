@@ -2,6 +2,7 @@ mod env;
 mod mcp;
 #[cfg(feature = "tui")]
 mod top;
+mod upgrade;
 
 use clap::{Args, Parser, Subcommand};
 use env::{
@@ -141,6 +142,39 @@ enum Commands {
     Mcp(McpArgs),
     /// Launch real-time terminal dashboard for GPU hosts and pools
     Top,
+    /// Query FinOps usage ledger and generate chargeback reports (enterprise)
+    Usage {
+        #[command(subcommand)]
+        action: UsageCommands,
+    },
+    /// Verify and apply a release upgrade from GitHub Releases
+    Upgrade {
+        /// Check for updates without downloading or swapping binaries
+        #[arg(long, default_value_t = false)]
+        check: bool,
+        /// Target release tag (e.g. v2.0.1)
+        #[arg(long)]
+        version: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum UsageCommands {
+    /// Aggregate usage records from the SQLite ledger
+    Report {
+        /// Time window (e.g. 24h, 7d, 30d)
+        #[arg(long, default_value = "30d")]
+        since: String,
+        /// Grouping dimension (user, group, model)
+        #[arg(long, default_value = "model")]
+        group_by: String,
+        /// Output format (table, json, csv)
+        #[arg(long, default_value = "table")]
+        format: String,
+        /// Optional TOML rate card for cost estimation
+        #[arg(long)]
+        rate_card: Option<PathBuf>,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -645,6 +679,40 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             {
                 return Err("vant top requires compiling vant-cli with the 'tui' feature".into());
             }
+        }
+        Commands::Usage { action } => match action {
+            UsageCommands::Report {
+                since,
+                group_by,
+                format,
+                rate_card,
+            } => {
+                #[cfg(feature = "enterprise")]
+                {
+                    let dur = parse_duration_str(&since)?;
+                    let since_unix = (chrono::Utc::now() - dur).timestamp();
+                    let gb = vant_enterprise::GroupBy::parse(&group_by)?;
+                    let fmt = vant_enterprise::ReportFormat::parse(&format)?;
+                    let rc = match rate_card {
+                        Some(path) => Some(vant_enterprise::RateCard::load_from_path(path)?),
+                        None => None,
+                    };
+                    let ledger = vant_enterprise::UsageLedger::open(data_dir.join("usage.db"))?;
+                    let rows = ledger.query_report(since_unix, gb, rc.as_ref())?;
+                    let output = vant_enterprise::format_report(&rows, fmt)?;
+                    println!("{}", output);
+                }
+                #[cfg(not(feature = "enterprise"))]
+                {
+                    let _ = (since, group_by, format, rate_card);
+                    return Err(
+                        "vant usage requires compiling vant-cli with --features enterprise".into(),
+                    );
+                }
+            }
+        },
+        Commands::Upgrade { check, version } => {
+            upgrade::run_upgrade(check, version).await?;
         }
     }
 

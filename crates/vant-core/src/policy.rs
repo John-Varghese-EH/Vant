@@ -103,6 +103,8 @@ pub struct SystemPolicy {
     pub block_cloud_fallback: bool,
     pub allowed_model_formats: Vec<String>,
     pub max_token_ttl_seconds: Option<u64>,
+    pub disable_self_update: bool,
+    pub pinned_version: Option<String>,
 }
 
 impl SystemPolicy {

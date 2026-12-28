@@ -1,0 +1,6 @@
+apiVersion: v2
+name: vant-worker
+description: Kubernetes GPU worker deployment exposing cluster inference backends over iroh P2P without ingress ports or kubectl port-forward.
+type: application
+version: 0.1.0
+appVersion: "2.0.0"

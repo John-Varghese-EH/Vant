@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-vant-policy
+  labels:
+    app.kubernetes.io/name: vant-worker
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  policy.toml: |
+{{ .Values.policyToml | indent 4 }}

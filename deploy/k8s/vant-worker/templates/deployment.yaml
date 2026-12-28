@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-vant-worker
+  labels:
+    app.kubernetes.io/name: vant-worker
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vant-worker
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vant-worker
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      serviceAccountName: {{ printf "%s-vant-worker" .Release.Name }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: vantd
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - "--backend"
+            - {{ .Values.vant.backend | quote }}
+            - "--relay"
+            - {{ .Values.vant.relayUrl | quote }}
+            - "--lan-discovery"
+            - {{ .Values.vant.lanDiscovery | quote }}
+            - "--data-dir"
+            - "/var/lib/vant"
+          env:
+            - name: OLLAMA_NO_CLOUD
+              value: {{ if .Values.vant.ollamaNoCloud }}"1"{{ else }}"0"{{ end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: vant-policy
+              mountPath: /etc/vant/policy.toml
+              subPath: policy.toml
+              readOnly: true
+            - name: vant-data
+              mountPath: /var/lib/vant
+            - name: vant-runtime
+              mountPath: /tmp
+          livenessProbe:
+            exec:
+              command: ["vant", "--data-dir", "/var/lib/vant", "status"]
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            exec:
+              command: ["vant", "--data-dir", "/var/lib/vant", "status"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.vantdResources | nindent 12 }}
+        {{- if .Values.sidecar.enabled }}
+        - name: {{ .Values.sidecar.name }}
+          image: {{ .Values.sidecar.image | quote }}
+          args:
+            {{- toYaml .Values.sidecar.args | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: {{ .Values.sidecar.resources.requests.cpu | quote }}
+              memory: {{ .Values.sidecar.resources.requests.memory | quote }}
+              {{ .Values.sidecar.gpuResourceName }}: {{ .Values.sidecar.gpuCount }}
+            limits:
+              cpu: {{ .Values.sidecar.resources.limits.cpu | quote }}
+              memory: {{ .Values.sidecar.resources.limits.memory | quote }}
+              {{ .Values.sidecar.gpuResourceName }}: {{ .Values.sidecar.gpuCount }}
+        {{- end }}
+      volumes:
+        - name: vant-policy
+          configMap:
+            name: {{ .Release.Name }}-vant-policy
+        - name: vant-data
+          emptyDir: {}
+        - name: vant-runtime
+          emptyDir: {}
