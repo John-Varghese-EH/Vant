@@ -43,7 +43,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', size =
         <Icon 
           name="dark_mode"
           size={isSmall ? 15 : 18} 
-          className="text-violet-600 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] -rotate-12 hover:rotate-0" 
+          className="text-[var(--gc-accent)] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] -rotate-12 hover:rotate-0" 
         />
       )}
     </button>

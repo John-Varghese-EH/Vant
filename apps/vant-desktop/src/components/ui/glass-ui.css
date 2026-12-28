@@ -12,7 +12,7 @@
 }
 
 :where(:root) {
-	--glass-accent: #7774ff;
+	--glass-accent: var(--gc-accent, #7774ff);
 }
 
 :where([data-glass-theme="dark"], .glass-pane[data-theme="dark"]) {

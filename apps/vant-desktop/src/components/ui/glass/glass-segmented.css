@@ -9,20 +9,20 @@
 	touch-action: pan-y;
 	-webkit-user-select: none;
 	user-select: none;
-	--toggle-track: color(display-p3 0.93 0.928 0.932);
-	--toggle-label: rgb(0 0 0 / 0.55);
-	--toggle-selected: rgb(0 0 0 / 0.92);
-	--toggle-divider: rgb(0 0 0 / 0.12);
-	--toggle-focus: var(--glass-accent, #7774ff);
-	--glass-body: #fff;
+	--toggle-track: var(--gc-surface-sunken, rgba(15, 23, 42, 0.08));
+	--toggle-label: var(--gc-text-muted, rgba(15, 23, 42, 0.62));
+	--toggle-selected: var(--gc-text, rgba(15, 23, 42, 0.94));
+	--toggle-divider: var(--gc-border, rgba(15, 23, 42, 0.12));
+	--toggle-focus: var(--gc-accent, #7774ff);
+	--glass-body: var(--gc-surface-elevated, #ffffff);
 }
 
 .glass-segmented__box[data-theme="dark"] {
-	--toggle-track: color(display-p3 0.19 0.19 0.21);
-	--toggle-label: rgb(255 255 255 / 0.6);
-	--toggle-divider: rgb(255 255 255 / 0.16);
-	--toggle-selected: rgb(255 255 255 / 0.95);
-	--glass-body: #1b1b1f;
+	--toggle-track: var(--gc-surface-sunken, rgba(255, 255, 255, 0.08));
+	--toggle-label: var(--gc-text-muted, rgba(255, 255, 255, 0.6));
+	--toggle-divider: var(--gc-border, rgba(255, 255, 255, 0.16));
+	--toggle-selected: var(--gc-text, rgba(255, 255, 255, 0.95));
+	--glass-body: var(--gc-surface-elevated, #1b1b1f);
 }
 
 .glass-segmented__row {

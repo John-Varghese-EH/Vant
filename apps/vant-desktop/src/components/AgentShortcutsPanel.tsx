@@ -165,7 +165,7 @@ export const AgentShortcutsPanel: React.FC<AgentShortcutsPanelProps> = ({
           isConnected && proxyStatus.running
             ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
             : isConnected
-            ? 'bg-violet-500/10 border-violet-500/30 text-accent'
+            ? 'bg-[var(--gc-accent-muted)] border-[var(--gc-border-focus)] text-accent'
             : 'bg-amber-500/10 border-amber-500/30 text-amber-500'
         }`}
       >
@@ -210,7 +210,7 @@ export const AgentShortcutsPanel: React.FC<AgentShortcutsPanelProps> = ({
       {/* Coding Agents 1-Click Configs */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Claude Code */}
-        <div className="double-bezel group hover:border-violet-500/30 transition-all col-span-1 md:col-span-2">
+        <div className="double-bezel group hover:border-[var(--gc-border-focus)] transition-all col-span-1 md:col-span-2">
           <div className="double-bezel-inner h-full flex flex-col justify-between bg-[var(--gc-surface)] p-4 sm:p-5">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -332,7 +332,7 @@ export const AgentShortcutsPanel: React.FC<AgentShortcutsPanelProps> = ({
         </div>
 
         {/* Antigravity / Cursor / Continue */}
-        <div className="double-bezel group hover:border-violet-500/30 transition-all">
+        <div className="double-bezel group hover:border-[var(--gc-border-focus)] transition-all">
           <div className="double-bezel-inner h-full flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between">
@@ -393,7 +393,7 @@ export const AgentShortcutsPanel: React.FC<AgentShortcutsPanelProps> = ({
             { name: 'Tabby', port: 8082, desc: 'Self-hosted code assistant web dashboard', icon: <Icon name="code" size={18} />, variant: 'emerald' as const },
             { name: 'Qdrant', port: 6333, desc: 'High-performance vector memory database', path: '/dashboard', icon: <Icon name="database" size={18} />, variant: 'emerald' as const },
           ].map(tool => (
-            <div key={tool.name} className="double-bezel group hover:border-violet-500/30 transition-all">
+            <div key={tool.name} className="double-bezel group hover:border-[var(--gc-border-focus)] transition-all">
               <div className="double-bezel-inner p-3.5 flex flex-col justify-between h-full bg-[var(--gc-surface)]">
                 <div className="flex items-start gap-2.5">
                   <IconBadge icon={tool.icon} variant={tool.variant} size="sm" className="group-hover:scale-105 shrink-0 mt-0.5" />

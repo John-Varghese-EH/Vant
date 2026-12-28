@@ -40,6 +40,7 @@ import { CustomSelect } from './common/CustomSelect';
 import { TunnelQrPreview } from './common/TunnelQrPreview';
 import { useTheme } from '../hooks/useTheme';
 import { Switch } from './ui/switch';
+import { SegmentedControl } from './ui/segmented-control';
 
 interface HostConsoleProps {
   onResetRole: () => void;
@@ -1258,7 +1259,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                         style={{ 
                           padding: 'var(--gc-space-sm) var(--gc-space-md)', 
                           background: 'var(--gc-surface-sunken)', 
-                          border: isActive ? '1px solid rgba(139, 92, 246, 0.45)' : '1px solid var(--gc-border)', 
+                          border: isActive ? '1px solid var(--gc-border-focus)' : '1px solid var(--gc-border)', 
                           borderRadius: 'var(--gc-radius-md)' 
                         }}
                       >
@@ -1300,7 +1301,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
             {(isPulling || pullProgress) && (
               <div
                 className="card glass-panel flex flex-col gap-2 p-4 border shadow-lg"
-                style={{ background: 'var(--gc-accent-muted)', borderColor: 'rgba(139, 92, 246, 0.35)' }}
+                style={{ background: 'var(--gc-accent-muted)', borderColor: 'var(--gc-border-focus)' }}
               >
                 <div className="flex justify-between items-center text-xs">
                   <span className="font-semibold text-accent flex items-center gap-2">
@@ -1315,7 +1316,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                 </div>
                 <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--gc-border)' }}>
                   <div 
-                    className="h-full bg-gradient-to-r from-violet-600 to-indigo-400 transition-all duration-300"
+                    className="h-full bg-[var(--gc-accent)] transition-all duration-300"
                     style={{
                       width: pullProgress?.completed && pullProgress?.total 
                         ? `${Math.min(100, Math.round((pullProgress.completed / pullProgress.total) * 100))}%`
@@ -1403,7 +1404,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                     className="flex items-center gap-xs"
                     style={{
                       opacity: isSettingsDirty ? 1 : 0.6,
-                      boxShadow: isSettingsDirty ? '0 0 20px rgba(139, 92, 246, 0.4)' : 'none'
+                      boxShadow: isSettingsDirty ? '0 0 20px color-mix(in srgb, var(--gc-accent) 40%, transparent)' : 'none'
                     }}
                   >
                     {isSavingSettings ? (
@@ -1662,29 +1663,17 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                     {/* OS & Shell Selector */}
                     <div className="flex items-center gap-xs">
                       <span className="text-muted text-[12px] mr-2">Terminal Shell:</span>
-                      <div className="segmented-control">
-                        <button
-                          type="button"
-                          onClick={() => setTunnelOs('powershell')}
-                          className={`segmented-item ${tunnelOs === 'powershell' ? 'active' : ''}`}
-                        >
-                          PowerShell
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setTunnelOs('cmd')}
-                          className={`segmented-item ${tunnelOs === 'cmd' ? 'active' : ''}`}
-                        >
-                          CMD
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setTunnelOs('bash')}
-                          className={`segmented-item ${tunnelOs === 'bash' ? 'active' : ''}`}
-                        >
-                          Bash / Zsh
-                        </button>
-                      </div>
+                      <SegmentedControl
+                        value={tunnelOs}
+                        onValueChange={(val) => setTunnelOs(val as 'powershell' | 'cmd' | 'bash')}
+                        theme={theme}
+                        height={32}
+                        options={[
+                          { value: 'powershell', label: 'PowerShell' },
+                          { value: 'cmd', label: 'CMD' },
+                          { value: 'bash', label: 'Bash / Zsh' },
+                        ]}
+                      />
                     </div>
 
                     {/* Command Box */}
@@ -1737,7 +1726,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                           <Icon 
                             name={isStartingTunnel ? "refresh" : "bolt"} 
                             size={12} 
-                            className={isStartingTunnel ? "animate-spin text-accent" : liveTunnelUrl ? "text-accent" : "text-white"} 
+                            className={isStartingTunnel ? "animate-spin text-accent" : liveTunnelUrl ? "text-accent" : "text-[var(--gc-text)]"} 
                           />
                           <span>{isStartingTunnel ? "Starting..." : (liveTunnelUrl ? "Rotate Invite" : "Generate iroh Invite")}</span>
                         </Button>

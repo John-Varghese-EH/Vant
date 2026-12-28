@@ -31,12 +31,13 @@
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
 
-  --radius-xs: 4px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
-  --radius-2xl: 32px;
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 15px;
+  --radius-2xl: 18px;
+  --radius-3xl: 22px;
 }
 
 :root {
@@ -89,16 +90,16 @@
   --gc-ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.15);
   --gc-ease-in-out-g2: cubic-bezier(0.65, 0, 0.35, 1);
 
-  --gc-radius-xs: 6px;
-  --gc-radius-sm: 10px;
-  --gc-radius-md: 14px;
-  --gc-radius-lg: 20px;
-  --gc-radius-xl: 28px;
-  --gc-radius-2xl: 36px;
+  --gc-radius-xs: 5px;
+  --gc-radius-sm: 8px;
+  --gc-radius-md: 12px;
+  --gc-radius-lg: 16px;
+  --gc-radius-xl: 20px;
+  --gc-radius-2xl: 24px;
   --gc-radius-full: 9999px;
 
-  /* G2/G3 Continuous Squircle Radius Tokens */
-  --gc-squircle-badge: 9px;
+  /* G3 Continuous Squircle Radius Tokens */
+  --gc-squircle-badge: 7px;
   --gc-squircle-sm: 7px;
   --gc-squircle-md: 10px;
   --gc-squircle-lg: 14px;
@@ -110,7 +111,7 @@
 }
 
 /* Light Theme Overrides (Tinted Pearl Neutrals) */
-[data-theme="light"], .light {
+:root[data-theme="light"], :root.light {
   --gc-bg: #eef0f6;
   --gc-bg: oklch(95.2% 0.008 285);
   --gc-surface: #fbfbfe;
@@ -178,8 +179,8 @@
     font-family: var(--font-sans);
     background-color: var(--gc-bg);
     background-image: 
-      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(139, 92, 246, 0.12), transparent),
-      radial-gradient(ellipse 60% 40% at 85% 95%, rgba(59, 130, 246, 0.06), transparent);
+      radial-gradient(ellipse 80% 50% at 50% -20%, color-mix(in srgb, var(--gc-accent) 12%, transparent), transparent),
+      radial-gradient(ellipse 60% 40% at 85% 95%, color-mix(in srgb, var(--gc-info) 6%, transparent), transparent);
     background-attachment: fixed;
     color: var(--gc-text);
     -webkit-font-smoothing: antialiased;
@@ -234,6 +235,8 @@
     background: rgba(255, 255, 255, 0.035);
     border: 1px solid var(--gc-border-light);
     border-radius: var(--gc-radius-xl);
+    corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     padding: 5px;
     box-shadow: var(--gc-shadow-md);
     transition: border-color 0.28s var(--gc-ease-g2), box-shadow 0.28s var(--gc-ease-g2), transform 0.28s var(--gc-ease-g2);
@@ -251,8 +254,9 @@
   .double-bezel-inner {
     background: var(--gc-surface);
     border: 1px solid var(--gc-border);
-    border-radius: calc(var(--gc-radius-xl) - 5px);
+    border-radius: calc(var(--gc-radius-xl) - 6px);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     padding: 20px;
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.06);
   }
@@ -280,6 +284,7 @@
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-lg);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     box-shadow: var(--gc-shadow-md);
   }
 
@@ -300,6 +305,7 @@
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-lg);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     padding: var(--gc-space-md);
     box-shadow: var(--gc-shadow-md);
     transition: transform 0.24s var(--gc-ease-g3), box-shadow 0.24s var(--gc-ease-g3), border-color 0.2s var(--gc-ease-g3);
@@ -310,6 +316,7 @@
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-lg);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     padding: 18px 20px;
     box-shadow: var(--gc-shadow-sm), inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
     transition: transform 0.22s var(--gc-ease-g3), border-color 0.2s var(--gc-ease-g3), background-color 0.2s var(--gc-ease-g3);
@@ -328,6 +335,7 @@
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-lg);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     padding: 20px;
     box-shadow: var(--gc-shadow-sm);
     transition: all 0.24s var(--gc-ease-g3);
@@ -344,6 +352,7 @@
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-md);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     color: var(--gc-text);
     font-size: 13.5px;
     outline: none;
@@ -393,6 +402,7 @@
     padding: 3.5px 9.5px;
     border-radius: var(--gc-squircle-badge);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.035em;
@@ -422,7 +432,7 @@
   .badge-info {
     background-color: var(--gc-accent-muted);
     color: var(--gc-accent);
-    border-color: rgba(139, 92, 246, 0.28);
+    border-color: color-mix(in srgb, var(--gc-accent) 28%, transparent);
   }
   .badge-neutral {
     background-color: var(--gc-surface-sunken);
@@ -455,6 +465,8 @@
     background: var(--gc-surface-sunken);
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-md);
+    corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     overflow: hidden;
     margin: var(--gc-space-sm) 0;
     box-shadow: var(--gc-shadow-sm);
@@ -481,18 +493,19 @@
 
   /* ── Chat Bubbles (Apple G2/G3 Squircle Geometry & Theme Semantics) ── */
   .chat-bubble-user {
-    background: linear-gradient(135deg, rgba(139, 92, 246, 0.2), rgba(124, 58, 237, 0.12));
-    border: 1px solid rgba(139, 92, 246, 0.32);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--gc-accent) 20%, transparent), color-mix(in srgb, var(--gc-accent) 11%, transparent));
+    border: 1px solid color-mix(in srgb, var(--gc-accent) 32%, transparent);
     border-radius: var(--gc-radius-lg) var(--gc-radius-lg) var(--gc-radius-xs) var(--gc-radius-lg);
     corner-shape: squircle;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    corner-shape: superellipse(1.8);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
     color: var(--gc-text);
   }
   [data-theme="light"] .chat-bubble-user,
   .light .chat-bubble-user {
-    background: linear-gradient(135deg, rgba(109, 40, 217, 0.11), rgba(124, 58, 237, 0.06));
-    border-color: rgba(109, 40, 217, 0.24);
-    box-shadow: 0 4px 16px rgba(109, 40, 217, 0.08);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--gc-accent) 12%, transparent), color-mix(in srgb, var(--gc-accent) 6%, transparent));
+    border-color: color-mix(in srgb, var(--gc-accent) 26%, transparent);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--gc-accent) 10%, transparent);
   }
 
   .chat-bubble-assistant {
@@ -502,6 +515,7 @@
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-lg) var(--gc-radius-lg) var(--gc-radius-lg) var(--gc-radius-xs);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     box-shadow: var(--gc-shadow-md);
     color: var(--gc-text);
   }
@@ -514,6 +528,7 @@
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-md);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     padding: var(--gc-space-md);
     cursor: pointer;
     text-align: left;
@@ -525,9 +540,9 @@
   }
   .starter-card:hover {
     background: var(--gc-surface-elevated);
-    border-color: rgba(139, 92, 246, 0.38);
+    border-color: var(--gc-border-focus);
     transform: translateY(-2px);
-    box-shadow: var(--gc-shadow-lg), 0 0 0 1px rgba(139, 92, 246, 0.22);
+    box-shadow: var(--gc-shadow-lg), 0 0 0 1px color-mix(in srgb, var(--gc-accent) 22%, transparent);
   }
   .starter-card:active {
     transform: scale(0.985);
@@ -544,6 +559,7 @@
     font-weight: 600;
     border-radius: var(--gc-radius-md);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     padding: 8px 16px;
     border: 1px solid transparent;
     cursor: pointer;
@@ -639,6 +655,8 @@
     font-size: 13px;
     font-weight: 500;
     border-radius: var(--gc-radius-md);
+    corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     margin: 2px 8px;
     transition: all 0.22s var(--gc-ease-g2);
     cursor: pointer;
@@ -646,6 +664,10 @@
     border: 1px solid transparent;
     width: calc(100% - 16px);
     text-align: left;
+  }
+  .nav-item:active {
+    transform: scale(0.982);
+    transition: transform 90ms var(--gc-ease-g3);
   }
   .nav-item:hover {
     color: var(--gc-text);
@@ -658,7 +680,7 @@
   .nav-item.active {
     color: var(--gc-text);
     background: var(--gc-accent-muted);
-    border-color: rgba(139, 92, 246, 0.35);
+    border-color: var(--gc-border-focus);
     font-weight: 600;
     box-shadow: var(--gc-shadow-sm);
   }
@@ -671,6 +693,7 @@
     padding: 3px;
     border-radius: var(--gc-radius-md);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     gap: 3px;
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
   }
@@ -687,6 +710,7 @@
     border: none;
     border-radius: calc(var(--gc-radius-md) - 3px);
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
     color: var(--gc-text-muted);
     font-family: var(--gc-font-ui);
     font-size: 12px;
@@ -728,32 +752,34 @@ dialog::backdrop {
 .squircle {
   border-radius: var(--gc-squircle-md);
   corner-shape: squircle;
+    corner-shape: superellipse(1.8);
 }
 .squircle-sm {
   border-radius: var(--gc-squircle-sm);
   corner-shape: squircle;
+    corner-shape: superellipse(1.8);
 }
 .squircle-md {
   border-radius: var(--gc-squircle-md);
   corner-shape: squircle;
+    corner-shape: superellipse(1.8);
 }
 .squircle-lg {
   border-radius: var(--gc-squircle-lg);
   corner-shape: squircle;
+    corner-shape: superellipse(1.8);
 }
 .squircle-badge {
   border-radius: var(--gc-squircle-badge);
   corner-shape: squircle;
+    corner-shape: superellipse(1.8);
 }
 
-/* Universal G3 Squircle Curvature for Tailwind Rounded Containers */
+/* Universal G3 Squircle Curvature across all rounded surfaces & controls */
 @supports (corner-shape: squircle) {
-  .rounded-md,
-  .rounded-lg,
-  .rounded-xl,
-  .rounded-2xl,
-  .rounded-3xl {
+  [class*="rounded-"]:not(.rounded-full):not(.rounded-none):not([class*="glass-"]) {
     corner-shape: squircle;
+    corner-shape: superellipse(1.8);
   }
 }
 

@@ -6,6 +6,8 @@ import { Button } from './common/Button';
 import { Badge } from './common/Badge';
 import { StatusDot } from './common/StatusDot';
 import { useToast } from './common/Toast';
+import { useTheme } from '../hooks/useTheme';
+import { SegmentedControl } from './ui/segmented-control';
 import {
   vantListIntegrations,
   vantListActiveBackups,
@@ -32,6 +34,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
   onNavigatePairing,
 }) => {
   const toast = useToast();
+  const { theme } = useTheme();
   const { status, start, stop } = useApiProxy();
   const { settings } = useSettings();
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -527,32 +530,23 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
 
       </div>
 
-      {/* Main Tab Navigation */}
-      <div className="flex flex-wrap items-center gap-md" style={{ borderBottom: '1px solid var(--gc-border)', paddingBottom: '10px' }}>
-        <button
-          onClick={() => setActiveTab('integrations')}
-          className={`cursor-pointer pb-2 font-medium text-sm transition-colors ${activeTab === 'integrations' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-[var(--gc-text)]'}`}
-        >
-          Integrations Catalog ({allIntegrations.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('tuning')}
-          className={`cursor-pointer pb-2 font-medium text-sm transition-colors ${activeTab === 'tuning' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-[var(--gc-text)]'}`}
-        >
-          Proxy &amp; Tool Tuning
-        </button>
-        <button
-          onClick={() => setActiveTab('aliases')}
-          className={`cursor-pointer pb-2 font-medium text-sm transition-colors ${activeTab === 'aliases' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-[var(--gc-text)]'}`}
-        >
-          Model Aliases (vant cp) {Object.keys(aliases).length > 0 && `(${Object.keys(aliases).length})`}
-        </button>
-        <button
-          onClick={() => setActiveTab('cli')}
-          className={`cursor-pointer pb-2 font-medium text-sm transition-colors ${activeTab === 'cli' ? 'text-accent border-b-2 border-accent' : 'text-muted hover:text-[var(--gc-text)]'}`}
-        >
-          CLI Quick Reference
-        </button>
+      {/* Main Tab Navigation (Liquid Glass Segmented Control) */}
+      <div className="overflow-x-auto pb-1">
+        <SegmentedControl
+          value={activeTab}
+          onValueChange={(val) => setActiveTab(val as 'integrations' | 'tuning' | 'aliases' | 'cli')}
+          theme={theme}
+          height={36}
+          options={[
+            { value: 'integrations', label: `Catalog (${allIntegrations.length})` },
+            { value: 'tuning', label: 'Proxy & Tuning' },
+            {
+              value: 'aliases',
+              label: Object.keys(aliases).length > 0 ? `Aliases (${Object.keys(aliases).length})` : 'Aliases',
+            },
+            { value: 'cli', label: 'CLI Reference' },
+          ]}
+        />
       </div>
 
       {/* Tab 1: Integrations Catalog */}
@@ -563,8 +557,8 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
               className="glass-card flex flex-wrap items-center justify-between gap-sm"
               style={{
                 padding: '10px 14px',
-                borderColor: 'rgba(139, 92, 246, 0.35)',
-                background: 'rgba(139, 92, 246, 0.08)',
+                borderColor: 'var(--gc-border-focus)',
+                background: 'var(--gc-accent-muted)',
               }}
             >
               <div className="flex items-center gap-sm text-xs">
@@ -794,7 +788,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                         <code className="text-mono text-accent text-[11px]">{integration.cliCommand}</code>
                         <button
                           onClick={() => handleCopy(integration.cliCommand, `cli_${integration.id}`)}
-                          className="cursor-pointer text-muted hover:text-white"
+                          className="cursor-pointer text-muted hover:text-[var(--gc-text)] transition-colors"
                           title="Copy CLI command"
                         >
                           {copiedId === `cli_${integration.id}` ? <Icon name="check" size={12} className="text-success" /> : <Icon name="content_copy" size={12} />}
@@ -1040,7 +1034,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                   disabled={!proxyTempEnabled}
                   value={proxyTemp}
                   onChange={(e) => setProxyTemp(parseFloat(e.target.value))}
-                  className="w-full accent-violet-500"
+                  className="w-full accent-[var(--gc-accent)]"
                 />
                 <span className="text-[11px] text-muted">
                   Lower (0.1 to 0.3) for deterministic code; higher (0.7+) for open chat.
@@ -1060,7 +1054,7 @@ export const IntegrationsPanel: React.FC<IntegrationsPanelProps> = ({
                   step={0.05}
                   value={proxyRepeatPenalty}
                   onChange={(e) => setProxyRepeatPenalty(parseFloat(e.target.value))}
-                  className="w-full accent-violet-500"
+                  className="w-full accent-[var(--gc-accent)]"
                 />
                 <span className="text-[11px] text-muted">
                   1.15 stops small local models from repeating tokens or outputting gibberish.

@@ -19,7 +19,7 @@ export const Badge: React.FC<BadgeProps> = ({
     success: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]',
     warning: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]',
     danger: 'bg-rose-400 shadow-[0_0_8px_rgba(248,113,113,0.6)]',
-    info: 'bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.6)]',
+    info: 'bg-[var(--gc-accent)] shadow-[0_0_8px_color-mix(in_srgb,var(--gc-accent)_55%,transparent)]',
     neutral: 'bg-slate-400',
     glass: 'bg-white/70 shadow-[0_0_8px_rgba(255,255,255,0.4)]',
   }[variant];

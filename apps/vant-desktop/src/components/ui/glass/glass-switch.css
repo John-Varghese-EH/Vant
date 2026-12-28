@@ -1,13 +1,13 @@
 .glass-switch {
-	--glass-switch-off: color(display-p3 0.882 0.875 0.875);
-	--glass-switch-on: var(--glass-accent-fill, color(display-p3 0.596 0.588 1));
-	--glass-switch-focus: var(--glass-accent, #7774ff);
+	--glass-switch-off: var(--gc-border-light, rgba(15, 23, 42, 0.16));
+	--glass-switch-on: var(--gc-accent, #7774ff);
+	--glass-switch-focus: var(--gc-accent, #7774ff);
 	--switch-progress: 0;
-	--glass-body: #fff;
+	--glass-body: #ffffff;
 
 	display: inline-flex;
 	align-items: center;
-	gap: 12px;
+	gap: 10px;
 	width: fit-content;
 	cursor: pointer;
 	-webkit-tap-highlight-color: transparent;
@@ -17,15 +17,18 @@
 	position: relative;
 	display: flow-root;
 	flex: none;
-	--glass-switch-off: color(display-p3 0.882 0.875 0.875);
-	--glass-switch-on: var(--glass-accent-fill, color(display-p3 0.596 0.588 1));
+	--glass-switch-off: var(--gc-border-light, rgba(15, 23, 42, 0.16));
+	--glass-switch-on: var(--gc-accent, #7774ff);
+	--glass-switch-focus: var(--gc-accent, #7774ff);
 	--switch-progress: 0;
-	--glass-body: #fff;
+	--glass-body: #ffffff;
 }
 
 .glass-switch__box[data-theme="dark"] {
-	--glass-switch-off: color(display-p3 0.26 0.26 0.28);
-	--glass-body: #1b1b1f;
+	--glass-switch-off: rgba(255, 255, 255, 0.14);
+	--glass-switch-on: var(--gc-accent, #8b5cf6);
+	--glass-switch-focus: var(--gc-accent, #8b5cf6);
+	--glass-body: #ffffff;
 }
 
 .glass-switch__input {
@@ -51,6 +54,38 @@
 		var(--glass-switch-off),
 		var(--glass-switch-on) calc(var(--switch-progress) * 100%)
 	);
+	box-shadow:
+		inset 0 1px 2px rgba(0, 0, 0, 0.22),
+		inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+	transition: box-shadow 0.2s ease;
+}
+
+.glass-switch__pip {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+
+.glass-switch__pip--on {
+	left: 7px;
+	width: 1.5px;
+	height: 7px;
+	border-radius: 1px;
+	background: rgba(255, 255, 255, calc(0.55 * var(--switch-progress)));
+}
+
+.glass-switch__pip--off {
+	right: 6px;
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	border: 1.25px solid rgba(255, 255, 255, calc(0.32 * (1 - var(--switch-progress))));
+	box-sizing: border-box;
+}
+
+.glass-switch__box[data-theme="light"] .glass-switch__pip--off {
+	border-color: rgba(15, 23, 42, calc(0.32 * (1 - var(--switch-progress))));
 }
 
 .glass-switch__thumb-area {
@@ -79,6 +114,8 @@
 }
 
 .glass-switch[data-theme="dark"] {
-	--glass-switch-off: color(display-p3 0.26 0.26 0.28);
-	--glass-body: #1b1b1f;
+	--glass-switch-off: rgba(255, 255, 255, 0.14);
+	--glass-switch-on: var(--gc-accent, #8b5cf6);
+	--glass-switch-focus: var(--gc-accent, #8b5cf6);
+	--glass-body: #ffffff;
 }

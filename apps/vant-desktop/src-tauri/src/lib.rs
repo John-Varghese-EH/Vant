@@ -4,7 +4,7 @@ use qrcode::QrCode;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Cursor;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use sysinfo::System;
 use tauri::{
@@ -19,9 +19,8 @@ static ACTIVE_INVITE_URL: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 static ACTIVE_CONNECTION: OnceLock<Mutex<serde_json::Value>> = OnceLock::new();
 static CHAT_ABORT_FLAG: OnceLock<Mutex<bool>> = OnceLock::new();
 static MODEL_ALIASES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
-static DISCOVERED_PEERS: OnceLock<
-    Mutex<Option<std::sync::Arc<Mutex<Vec<vant_net::DiscoveredPeer>>>>>,
-> = OnceLock::new();
+type DiscoveredPeersList = std::sync::Arc<Mutex<Vec<vant_net::DiscoveredPeer>>>;
+static DISCOVERED_PEERS: OnceLock<Mutex<Option<DiscoveredPeersList>>> = OnceLock::new();
 static MDNS_DAEMON: OnceLock<Mutex<Option<vant_net::MdnsDiscovery>>> = OnceLock::new();
 
 fn active_invite_store() -> &'static Mutex<Option<String>> {
@@ -342,7 +341,7 @@ async fn run_vant_env(
 async fn connect_via_invite(ticket: String) -> Result<String, String> {
     let trimmed = ticket.trim();
     let extracted = if let Some(pos) = trimmed.find("#ticket=") {
-        url::form_urlencoded::parse(trimmed[pos + 1..].as_bytes())
+        url::form_urlencoded::parse(&trimmed.as_bytes()[pos + 1..])
             .find(|(k, _)| k == "ticket")
             .map(|(_, v)| v.into_owned())
             .unwrap_or_else(|| trimmed[pos + 8..].to_string())

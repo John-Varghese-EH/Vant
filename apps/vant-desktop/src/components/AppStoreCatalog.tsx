@@ -182,7 +182,7 @@ export const AppStoreCatalog: React.FC = () => {
               <span>One-Click AI App Store</span>
             </h2>
             <span
-              className="text-[10px] font-mono px-2.5 py-0.5 rounded-[var(--gc-squircle-badge)] bg-violet-500/20 text-accent border border-violet-500/30 uppercase tracking-widest font-semibold whitespace-nowrap shrink-0"
+              className="text-[10px] font-mono px-2.5 py-0.5 rounded-[var(--gc-squircle-badge)] bg-[var(--gc-accent-muted)] text-accent border border-[var(--gc-border-focus)] uppercase tracking-widest font-semibold whitespace-nowrap shrink-0"
               style={{ borderRadius: 'var(--gc-squircle-badge)' }}
             >
               16 Verified Recipes
@@ -202,7 +202,7 @@ export const AppStoreCatalog: React.FC = () => {
               placeholder="Search tools & engines..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] text-[var(--gc-text)] placeholder:text-[var(--gc-text-muted)] focus:outline-none focus:border-violet-500 transition-colors"
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] text-[var(--gc-text)] placeholder:text-[var(--gc-text-muted)] focus:outline-none focus:border-[var(--gc-accent)] transition-colors"
             />
           </div>
           <Button
@@ -252,7 +252,7 @@ export const AppStoreCatalog: React.FC = () => {
           {gpuInfo && (
             <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-[var(--gc-surface)] border border-[var(--gc-border)]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-violet-500/15 text-accent flex items-center justify-center shrink-0">
+                <div className="w-7 h-7 rounded-lg bg-[var(--gc-accent-muted)] text-accent flex items-center justify-center shrink-0">
                   <Icon name="memory" size={15} />
                 </div>
                 <div className="min-w-0">
@@ -279,9 +279,9 @@ export const AppStoreCatalog: React.FC = () => {
           <button
             key={cat.id}
             onClick={() => setSelectedCategory(cat.id)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all duration-200 cursor-pointer ease-[cubic-bezier(0.32,0.72,0,1)] ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ease-[cubic-bezier(0.32,0.72,0,1)] ${
               selectedCategory === cat.id
-                ? 'bg-violet-600 text-white shadow-md shadow-violet-600/30 scale-[1.02]'
+                ? 'bg-[var(--gc-accent)] text-white shadow-md scale-[1.02]'
                 : 'text-[var(--gc-text-muted)] hover:text-[var(--gc-text)] hover:bg-[var(--gc-border)]'
             }`}
           >
@@ -306,8 +306,8 @@ export const AppStoreCatalog: React.FC = () => {
               key={recipe.id}
               className={`double-bezel group transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 ${
                 isRunning
-                  ? 'border-violet-500/40 shadow-[0_0_24px_rgba(139,92,246,0.15)]'
-                  : 'border-[var(--gc-border)] hover:border-violet-500/30'
+                  ? 'border-[var(--gc-border-focus)] shadow-[0_0_24px_color-mix(in_srgb,var(--gc-accent)_15%,transparent)]'
+                  : 'border-[var(--gc-border)] hover:border-[var(--gc-border-focus)]'
               }`}
             >
               <div className="double-bezel-inner h-full flex flex-col justify-between p-4.5 bg-[var(--gc-surface)]">

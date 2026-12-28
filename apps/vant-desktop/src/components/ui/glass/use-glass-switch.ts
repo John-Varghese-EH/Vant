@@ -27,9 +27,9 @@ import {
 } from "./motion";
 import { MAX_SPREAD, MAX_STRETCH, squashed, useSquish } from "./use-squish";
 
-const INSET_RATIO = 0.107;
-const OVERSHOOT = 0.12;
-const OPEN_HEIGHT = 1.45;
+const INSET_RATIO = 0.095;
+const OVERSHOOT = 0.1;
+const OPEN_HEIGHT = 1.42;
 const OPEN_ASPECT = 1.5;
 
 export type GlassSwitchGeometry = {
@@ -86,17 +86,20 @@ export type UseGlassSwitchResult = {
 export function useGlassSwitch({
 	checked,
 	onCheckedChange,
-	width = 74,
-	height = 28,
+	width = 48,
+	height = 22,
 	disabled,
 	draggable = true,
 	liquid = DEFAULT_LIQUID,
 }: UseGlassSwitchOptions): UseGlassSwitchResult {
 	const reduceMotion = useReducedMotion() ?? false;
 
-	const inset = Math.round(height * INSET_RATIO);
+	const inset = Math.max(2, Math.round(height * INSET_RATIO));
 	const thumbHeight = height - inset * 2;
-	const thumbWidth = Math.round(thumbHeight * 2);
+	const thumbWidth = Math.min(
+		Math.round(thumbHeight * 1.55),
+		Math.round(width * 0.58),
+	);
 	const travel = width - thumbWidth - inset * 2;
 	const overshoot = width * OVERSHOOT;
 

@@ -77,7 +77,7 @@ export function ResourceMonitor({ onDemand = false, isConnected = true }: Resour
     return (
       <div className="double-bezel">
         <div className="double-bezel-inner flex flex-col items-center justify-center py-12 px-6 gap-4 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-accent">
+          <div className="w-12 h-12 rounded-2xl bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex items-center justify-center text-accent">
             <Icon name="vital_signs" size={24} />
           </div>
           <div className="flex flex-col gap-1 max-w-md">
@@ -157,7 +157,7 @@ export function ResourceMonitor({ onDemand = false, isConnected = true }: Resour
         {/* Header telemetry banner */}
         <div className="flex flex-wrap justify-between items-center gap-3 pb-3 border-b border-[var(--gc-border)]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-accent shadow-sm">
+            <div className="w-10 h-10 rounded-xl bg-[var(--gc-accent-muted)] border border-[var(--gc-border-focus)] flex items-center justify-center text-accent shadow-sm">
               <Icon name="dns" size={20} />
             </div>
             <div>
@@ -167,13 +167,13 @@ export function ResourceMonitor({ onDemand = false, isConnected = true }: Resour
                   className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[var(--gc-squircle-sm)] text-[10px] font-semibold border uppercase tracking-widest whitespace-nowrap shrink-0 ${
                     isRemote
                       ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
-                      : 'bg-violet-500/15 text-accent border-violet-500/30'
+                      : 'bg-[var(--gc-accent-muted)] text-accent border-[var(--gc-border-focus)]'
                   }`}
                   style={{ borderRadius: 'var(--gc-squircle-sm)' }}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full animate-pulse ${
-                      isRemote ? 'bg-emerald-500' : 'bg-violet-500'
+                      isRemote ? 'bg-emerald-500' : 'bg-[var(--gc-accent)]'
                     }`}
                   />
                   {isRemote ? 'Remote Host Rig' : 'This Machine'}
@@ -239,7 +239,7 @@ export function ResourceMonitor({ onDemand = false, isConnected = true }: Resour
               <div className="flex items-center gap-2">
                 {gpuUtil !== undefined && gpuUtil !== null && (
                   <span
-                    className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-[var(--gc-squircle-sm)] bg-violet-500/15 text-accent border border-violet-500/25"
+                    className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-[var(--gc-squircle-sm)] bg-[var(--gc-accent-muted)] text-accent border border-[var(--gc-border-focus)]"
                     style={{ borderRadius: 'var(--gc-squircle-sm)' }}
                   >
                     Compute {gpuUtil}%
@@ -273,7 +273,7 @@ export function ResourceMonitor({ onDemand = false, isConnected = true }: Resour
               </div>
               <div className="progress-container h-2">
                 <div
-                  className="progress-bar bg-gradient-to-r from-violet-500 to-indigo-400 shadow-sm"
+                  className="progress-bar bg-[var(--gc-accent)] shadow-sm"
                   style={{ width: `${Math.min(100, Math.max(0, vramPercent))}%` }}
                 />
               </div>

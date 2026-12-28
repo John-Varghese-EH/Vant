@@ -36,10 +36,11 @@ export const defaultLens: LensProfile = {
 export const switchLens: LensProfile = {
 	...defaultLens,
 	thickness: 14,
-	bevel: 8,
+	bevel: 7.5,
 	bevelProfile: 3,
-	dispersion: 0.2,
-	magnification: 0.78,
+	maxSlope: 6,
+	dispersion: 0.22,
+	magnification: 0.74,
 };
 
 export const sliderLens: LensProfile = {

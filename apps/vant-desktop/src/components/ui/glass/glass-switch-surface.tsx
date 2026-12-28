@@ -34,8 +34,8 @@ export type GlassSwitchSurfaceProps = Omit<
 export function GlassSwitchSurface({
 	checked,
 	onCheckedChange,
-	width = 74,
-	height = 28,
+	width = 48,
+	height = 22,
 	disabled,
 	draggable,
 	liquid,
@@ -84,9 +84,12 @@ export function GlassSwitchSurface({
 				refractionTarget={
 					<div style={{ padding: geometry.margin }}>
 						<div
-							className="glass-switch__track"
+							className="glass-switch__track glass-switch__track--refract"
 							style={{ width, height, borderRadius: height / 2 }}
-						/>
+						>
+							<span className="glass-switch__pip glass-switch__pip--on" />
+							<span className="glass-switch__pip glass-switch__pip--off" />
+						</div>
 					</div>
 				}
 			>
@@ -99,6 +102,8 @@ export function GlassSwitchSurface({
 						aria-hidden="true"
 						style={{ width, height, borderRadius: height / 2 }}
 					>
+						<span className="glass-switch__pip glass-switch__pip--on" />
+						<span className="glass-switch__pip glass-switch__pip--off" />
 						<motion.span
 							className="glass-switch__thumb-area"
 							{...thumbProps}
