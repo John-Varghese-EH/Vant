@@ -105,8 +105,24 @@ export const revokeToken = (tokenId: string) =>
     tokenId,
   });
 
-export const fetchSecurityAndAudit = () =>
-  callTauri<SecurityAuditSnapshot>('get_security_and_audit');
+export const fetchSecurityAndAudit = async (): Promise<SecurityAuditSnapshot> => {
+  if (!isTauri) {
+    return {
+      local_proxy_url: 'http://127.0.0.1:11434',
+      local_api_key: null,
+      ollama_no_cloud: false,
+      policy: {
+        pinned_relays: null,
+        disable_public_relays: false,
+        block_cloud_fallback: false,
+        allowed_model_formats: [],
+        max_token_ttl_seconds: null,
+      },
+      audit_events: [],
+    };
+  }
+  return callTauri<SecurityAuditSnapshot>('get_security_and_audit');
+};
 
 export const runVantEnv = (
   target: string,

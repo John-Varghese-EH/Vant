@@ -24,9 +24,14 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 log.workspace = true
 env_logger.workspace = true
 qrcode = { version = "0.14", default-features = false }
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sysinfo.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-shell = "2"
 tokio.workspace = true
+url.workspace = true
 vant-core.workspace = true
+vant-net.workspace = true
+vant-runtime.workspace = true

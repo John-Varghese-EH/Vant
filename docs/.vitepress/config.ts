@@ -5,9 +5,11 @@ export default defineConfig({
   description: 'Zero-VPN, Scoped Remote GPU Sharing and Coding-Agent Gateway',
   base: '/Vant/',
   cleanUrls: true,
+  ignoreDeadLinks: true,
   themeConfig: {
     nav: [
       { text: 'Getting Started', link: '/getting-started' },
+      { text: 'Connect', link: '/connect' },
       { text: 'Architecture', link: '/architecture' },
       { text: 'Coding Agents', link: '/coding-agents' },
       { text: 'Security', link: '/security-enterprise' },

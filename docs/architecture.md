@@ -1,26 +1,24 @@
 # Architecture
 
-Vant bridges the gap between a high-performance compute node (Host) and an everyday laptop (Client). Instead of relying on traditional HTTP port forwarding or vulnerable public endpoints, Vant implements a secure Peer-to-Peer (P2P) WebRTC tunnel for raw, encrypted data transmission.
+Vant v2 is structured as a modular Rust workspace with strict separation between transport, proxy security, inference runtimes, and desktop UI.
 
-## High-Level Topology
+## P2P QUIC Transport (`vant-net`)
 
-```mermaid
-graph LR
-    A[Client App/IDE] -- HTTP --> B[Vant Client Proxy]
-    B -- P2P WebRTC / Matchmaker --> C[Vant Host Server]
-    C -- HTTP --> D[Local Ollama]
-```
+- Uses `iroh` over ALPN `b"/vant/compute/2"` with automatic UDP NAT hole-punching and direct P2P upgrade.
+- Supports three relay modes: `Default` (public relays), `Custom` (self-hosted `iroh-relay` URLs), and `Disabled` (LAN-only).
+- Optional mDNS LAN discovery connects peers on the same Wi-Fi/LAN with sub-millisecond latency.
 
-## The AI Gateway (Client-Side)
-To provide resilience, Vant incorporates a Client-Side AI Gateway. 
+## Identity vs. Access Credentials (`vant-core`)
 
-1. **Request Interception**: The Client Proxy (running at `http://127.0.0.1:11434`) intercepts all HTTP requests.
-2. **Model Aggregation**: When querying `/v1/models`, the Gateway queries the Host over P2P for local Ollama models. It then dynamically appends Gemini and Groq models (if API keys are provided in settings) and returns the combined list to your IDE.
-3. **Cloud Fallback**: When receiving a `/v1/chat/completions` request:
-    - If the requested model is a Cloud model (e.g., `gemini-1.5-pro` or `groq:llama3-70b-8192`), the Client Gateway routes the request directly to Google/Groq APIs over the public internet, completely bypassing the P2P Host.
-    - If the Host goes offline, Cloud models remain fully functional because the routing logic exists on the Client.
+- **Permanent `NodeIdentity`**: Ed25519 keypair persisted on disk, giving each host a stable `EndpointId` across reboots.
+- **Rotatable `AccessToken`**: Short-lived, capability-scoped token carrying `token_id`, `allowed_models`, `expires_at`, `max_concurrent`, `rpm_limit`, and `renewable`.
+- **Instant Revocation**: `RevocationStore` + `SessionManager` terminate active streams immediately on `vant revoke <token_id>`.
 
-## P2P Communication
-- **Signaling**: Initial handshakes are facilitated via a signaling server (using WebSockets).
-- **Transport**: Once established, WebRTC data channels carry the HTTP proxy payloads securely and natively.
-- **Latency**: Because WebRTC establishes direct peer-to-peer connections (using STUN/TURN if necessary), latency is minimized compared to relaying through a centralized proxy.
+## Multi-Host Pool Scheduling (`vant-proxy`)
+
+When pooling 2 to 20 GPU hosts with `vant pool add <invite_ticket>`, `PoolScheduler` routes each request using:
+
+1. **Warm VRAM Locality**: Prefers peers with the requested model already in `loaded_models`.
+2. **Queue Headroom**: Selects the lowest `active_requests / max_concurrent` utilization ratio.
+3. **Network Latency**: Breaks ties using lowest `iroh` QUIC RTT.
+4. **Pre-First-Token Failover**: Automatically marks peers `Degraded` on connection drops or `429`/`502`/`503` before the first SSE token and retries on the next healthy peer.

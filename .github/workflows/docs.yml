@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "docs-site/**"
+      - "docs/**"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -26,20 +26,20 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: docs-site/package-lock.json
+          cache-dependency-path: docs/package-lock.json
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
       - name: Install dependencies
-        working-directory: docs-site
+        working-directory: docs
         run: npm install --no-audit --no-fund
       - name: Build VitePress site
-        working-directory: docs-site
+        working-directory: docs
         run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: docs-site/.vitepress/dist
+          path: docs/.vitepress/dist
 
   deploy:
     environment:

@@ -7102,13 +7102,18 @@ dependencies = [
  "image",
  "log",
  "qrcode",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "sysinfo",
  "tauri",
  "tauri-build",
  "tauri-plugin-shell",
  "tokio",
+ "url",
  "vant-core",
+ "vant-net",
+ "vant-runtime",
 ]
 
 [[package]]
