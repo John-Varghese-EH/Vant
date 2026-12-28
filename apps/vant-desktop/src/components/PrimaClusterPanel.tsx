@@ -597,7 +597,7 @@ export const PrimaClusterPanel: React.FC = () => {
           </div>
 
           <div className="flex flex-col gap-2">
-            {plan.commands.map(cmd => (
+            {(plan.commands ?? []).map(cmd => (
               <div
                 key={cmd.rank}
                 className="p-3 rounded-xl bg-[var(--gc-surface-sunken)] border border-[var(--gc-border)] flex flex-col gap-1.5"

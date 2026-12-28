@@ -1018,12 +1018,36 @@ async fn ensure_service_tunnel_port(_port: u16) -> Result<(), String> {
 
 #[tauri::command]
 async fn prima_detect_environment() -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({ "available": false, "experimental": true }))
+    let local_ip = get_local_ip()
+        .await
+        .unwrap_or_else(|_| "127.0.0.1".to_string());
+    Ok(serde_json::json!({
+        "os": std::env::consts::OS,
+        "native_supported": true,
+        "llama_server_path": serde_json::Value::Null,
+        "llama_cli_path": serde_json::Value::Null,
+        "has_cuda": false,
+        "has_docker": false,
+        "has_build_tools": false,
+        "head_running": false,
+        "server_healthy": false,
+        "loaded_models": [],
+        "local_ip": local_ip
+    }))
 }
 
 #[tauri::command]
 async fn prima_generate_cluster_plan() -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({ "nodes": [] }))
+    let local_ip = get_local_ip()
+        .await
+        .unwrap_or_else(|_| "127.0.0.1".to_string());
+    Ok(serde_json::json!({
+        "world_size": 1,
+        "master_ip": local_ip,
+        "api_endpoint": format!("http://{}:8080/v1", local_ip),
+        "commands": [],
+        "install_script": ""
+    }))
 }
 
 #[tauri::command]

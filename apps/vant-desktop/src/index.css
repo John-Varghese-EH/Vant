@@ -252,8 +252,9 @@
     background: var(--gc-surface);
     border: 1px solid var(--gc-border);
     border-radius: calc(var(--gc-radius-xl) - 5px);
+    corner-shape: squircle;
     padding: 20px;
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.06);
   }
   [data-theme="light"] .double-bezel-inner,
   .light .double-bezel-inner {
@@ -278,6 +279,7 @@
     background: var(--gc-surface);
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-lg);
+    corner-shape: squircle;
     box-shadow: var(--gc-shadow-md);
   }
 
@@ -297,18 +299,20 @@
     background-color: var(--gc-surface);
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-lg);
+    corner-shape: squircle;
     padding: var(--gc-space-md);
     box-shadow: var(--gc-shadow-md);
-    transition: transform 0.26s var(--gc-ease-g2), box-shadow 0.26s var(--gc-ease-g2), border-color 0.26s var(--gc-ease-g2);
+    transition: transform 0.24s var(--gc-ease-g3), box-shadow 0.24s var(--gc-ease-g3), border-color 0.2s var(--gc-ease-g3);
   }
 
   .kinetic-card {
     background: var(--gc-surface);
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-lg);
+    corner-shape: squircle;
     padding: 18px 20px;
-    box-shadow: var(--gc-shadow-sm), inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
-    transition: transform 0.22s var(--gc-ease-g2), border-color 0.22s var(--gc-ease-g2), background-color 0.22s var(--gc-ease-g2);
+    box-shadow: var(--gc-shadow-sm), inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
+    transition: transform 0.22s var(--gc-ease-g3), border-color 0.2s var(--gc-ease-g3), background-color 0.2s var(--gc-ease-g3);
   }
   .kinetic-card:hover {
     border-color: var(--gc-border-focus);
@@ -323,9 +327,10 @@
     background: var(--gc-surface);
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-lg);
+    corner-shape: squircle;
     padding: 20px;
     box-shadow: var(--gc-shadow-sm);
-    transition: all 0.26s var(--gc-ease-g2);
+    transition: all 0.24s var(--gc-ease-g3);
   }
   .ghost-card:hover {
     border-color: var(--gc-border-focus);
@@ -338,10 +343,11 @@
     background-color: var(--gc-surface-sunken);
     border: 1px solid var(--gc-border);
     border-radius: var(--gc-radius-md);
+    corner-shape: squircle;
     color: var(--gc-text);
     font-size: 13.5px;
     outline: none;
-    transition: all 0.22s var(--gc-ease-g2);
+    transition: all 0.2s var(--gc-ease-g3);
   }
   [data-theme="light"] .input,
   [data-theme="light"] .ghost-input,
@@ -537,19 +543,20 @@
     font-size: 13px;
     font-weight: 600;
     border-radius: var(--gc-radius-md);
+    corner-shape: squircle;
     padding: 8px 16px;
     border: 1px solid transparent;
     cursor: pointer;
-    transition: all 0.22s var(--gc-ease-g2);
+    transition: all 0.2s var(--gc-ease-g3);
     outline: none;
     user-select: none;
   }
   .btn:active:not(:disabled) {
-    transform: scale(0.975);
-    transition-duration: 0.1s;
+    transform: scale(0.972);
+    transition: transform 90ms var(--gc-ease-g3);
   }
   .btn:disabled {
-    opacity: 0.45;
+    opacity: 0.58;
     cursor: not-allowed;
   }
   .btn-primary {
@@ -663,6 +670,7 @@
     border: 1px solid var(--gc-border);
     padding: 3px;
     border-radius: var(--gc-radius-md);
+    corner-shape: squircle;
     gap: 3px;
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
   }
@@ -678,12 +686,13 @@
     background: transparent;
     border: none;
     border-radius: calc(var(--gc-radius-md) - 3px);
+    corner-shape: squircle;
     color: var(--gc-text-muted);
     font-family: var(--gc-font-ui);
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.2s var(--gc-ease-g2);
+    transition: all 0.2s var(--gc-ease-g3);
   }
   .segmented-item:hover {
     color: var(--gc-text);
@@ -694,47 +703,6 @@
     color: var(--gc-text);
     font-weight: 600;
     box-shadow: var(--gc-shadow-sm);
-  }
-
-  /* ── Apple-Grade Fluid Toggle Switch (G2/G3 Spring Physics) ── */
-  .toggle-switch {
-    position: relative;
-    width: 44px;
-    height: 24px;
-    background-color: var(--gc-border-light);
-    border-radius: 9999px;
-    cursor: pointer;
-    transition: background-color 0.28s var(--gc-ease-g2), box-shadow 0.24s var(--gc-ease-g2), border-color 0.24s var(--gc-ease-g2);
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    padding: 2px;
-    border: 1px solid var(--gc-border);
-    user-select: none;
-  }
-  .toggle-switch:hover {
-    background-color: rgba(255, 255, 255, 0.18);
-  }
-  [data-theme="light"] .toggle-switch:hover,
-  .light .toggle-switch:hover {
-    background-color: rgba(15, 23, 42, 0.22);
-  }
-  .toggle-switch.active {
-    background-color: var(--gc-accent);
-    border-color: rgba(139, 92, 246, 0.5);
-    box-shadow: 0 0 14px rgba(139, 92, 246, 0.4);
-  }
-  .toggle-switch-thumb {
-    width: 18px;
-    height: 18px;
-    border-radius: 9999px;
-    background-color: #ffffff;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-    transform: translateX(0);
-    transition: transform 0.28s var(--gc-ease-spring);
-  }
-  .toggle-switch.active .toggle-switch-thumb {
-    transform: translateX(20px);
   }
 
   /* ── Studio Drawer ── */
@@ -776,6 +744,17 @@ dialog::backdrop {
 .squircle-badge {
   border-radius: var(--gc-squircle-badge);
   corner-shape: squircle;
+}
+
+/* Universal G3 Squircle Curvature for Tailwind Rounded Containers */
+@supports (corner-shape: squircle) {
+  .rounded-md,
+  .rounded-lg,
+  .rounded-xl,
+  .rounded-2xl,
+  .rounded-3xl {
+    corner-shape: squircle;
+  }
 }
 
 /* ── Typography & Micro-Utility Helpers ── */

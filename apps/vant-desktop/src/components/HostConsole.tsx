@@ -39,6 +39,7 @@ import { AccentSelector } from './common/AccentSelector';
 import { CustomSelect } from './common/CustomSelect';
 import { TunnelQrPreview } from './common/TunnelQrPreview';
 import { useTheme } from '../hooks/useTheme';
+import { Switch } from './ui/switch';
 
 interface HostConsoleProps {
   onResetRole: () => void;
@@ -51,7 +52,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
   const { isHosting, sessions, hostingError, startHosting, stopHosting, killSession } = useHosting();
   const { status: ollamaStatus, models, pullModel, swapModel, startEngine, isStarting, ollamaError, pullProgress, isPulling } = useOllama();
   const { settings, save } = useSettings();
-  const { activePreset, setAccent, resetAccent, presets } = useTheme();
+  const { theme, activePreset, setAccent, resetAccent, presets } = useTheme();
   
   // Local form state for Settings to prevent keystroke save jitter
   const [formSettings, setFormSettings] = useState<AppSettings | null>(null);
@@ -1541,8 +1542,13 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                         Automatically spins up the compute daemon and begins listening for client pairing when Vant starts
                       </div>
                     </div>
-                    <div className={`toggle-switch ${cur.auto_start_hosting ? 'active' : ''}`}>
-                      <div className="toggle-switch-thumb" />
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <Switch
+                        checked={Boolean(cur.auto_start_hosting)}
+                        onCheckedChange={(checked) => updateField('auto_start_hosting', checked)}
+                        theme={theme}
+                        aria-label="Auto-start Host Server on Launch"
+                      />
                     </div>
                   </div>
 
@@ -1557,8 +1563,13 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                         Compresses token streams and network payloads to save up to 60% bandwidth on remote client connections
                       </div>
                     </div>
-                    <div className={`toggle-switch ${cur.compression_enabled ? 'active' : ''}`}>
-                      <div className="toggle-switch-thumb" />
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <Switch
+                        checked={Boolean(cur.compression_enabled)}
+                        onCheckedChange={(checked) => updateField('compression_enabled', checked)}
+                        theme={theme}
+                        aria-label="Hardware Payload Compression"
+                      />
                     </div>
                   </div>
 
@@ -1573,8 +1584,13 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                         Enables localhost:{cur.api_proxy_port ?? 11434} API translation for Cursor, Claude Code CLI, and Continue
                       </div>
                     </div>
-                    <div className={`toggle-switch ${cur.api_proxy_enabled ? 'active' : ''}`}>
-                      <div className="toggle-switch-thumb" />
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <Switch
+                        checked={Boolean(cur.api_proxy_enabled)}
+                        onCheckedChange={(checked) => updateField('api_proxy_enabled', checked)}
+                        theme={theme}
+                        aria-label="Local OpenAI Compatibility Gateway"
+                      />
                     </div>
                   </div>
 
@@ -1589,8 +1605,13 @@ export const HostConsole: React.FC<HostConsoleProps> = ({ onResetRole }) => {
                         Automatically redacts API keys, JWTs, AWS secrets, and sensitive tokens in transit
                       </div>
                     </div>
-                    <div className={`toggle-switch ${cur.strip_credentials ? 'active' : ''}`}>
-                      <div className="toggle-switch-thumb" />
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <Switch
+                        checked={Boolean(cur.strip_credentials)}
+                        onCheckedChange={(checked) => updateField('strip_credentials', checked)}
+                        theme={theme}
+                        aria-label="Privacy Masking and Secret Scrubbing"
+                      />
                     </div>
                   </div>
 
